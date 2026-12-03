@@ -1,13 +1,13 @@
-device_id,lat,lon,timestamp,keep_timestamp,note
-abc-phone-01,10.773000,106.659000,,false,Case hop le doi chung (IN)
-abc-phone-01,0,0,,false,"Loi toa do (0, 0) - GPS chua fix"
-abc-phone-01,999,106.659000,,false,"Loi lat=999 vuot ngoai [-90, 90]"
-abc-phone-01,10.773000,-250,,false,"Loi lon=-250 vuot ngoai [-180, 180]"
-abc-phone-01,10.773000,,,false,Loi thieu gia tri lon
-abc-phone-01,,106.659000,,false,Loi thieu gia tri lat
-abc-phone-01,abc,106.659000,,false,Loi lat la chuoi khong phai so
-abc-phone-01,10.773000,not_a_number,,false,Loi lon la chuoi khong phai so
-abc-phone-01,10.773000,106.659000,2026-12-03T15:20:00+07:00,true,Stale data (cu hon hien tai > 15 phut - IN)
-abc-phone-01,10.774051,106.661922,2026-12-03T15:10:00+07:00,true,Stale data (cu hon hien tai > 25 phut - OUT)
-abc-phone-01,10.773200,106.659500,2026-12-03T14:30:00+07:00,true,Stale data (cu hon hien tai > 60 phut - IN)
-abc-phone-01,10.773150,106.659300,,false,Case hop le cuoi cung (IN)
+fix_id,device_id,latitude,longitude,timestamp,keep_timestamp,accuracy_m,battery,sos,note
+IS-001,D001,10.773000,106.659000,,false,5.0,95,false,Case hop le doi chung (IN)
+IS-002,D001,0,0,,false,5.0,95,false,"Loi toa do (0, 0) - GPS chua fix"
+IS-003,D001,999,106.659000,,false,5.0,95,false,"Loi latitude=999 vuot ngoai [-90, 90]"
+IS-004,D001,10.773000,-250,,false,5.0,95,false,"Loi longitude=-250 vuot ngoai [-180, 180]"
+IS-005,D001,10.773000,,,false,5.0,95,false,Loi thieu gia tri longitude
+IS-006,D001,,106.659000,,false,5.0,95,false,Loi thieu gia tri latitude
+IS-007,D001,abc,106.659000,,false,5.0,95,false,Loi latitude la chuoi khong phai so
+IS-008,D001,10.773000,not_a_number,,false,5.0,95,false,Loi longitude la chuoi khong phai so
+IS-009,D001,10.773000,106.659000,2026-12-03T15:20:00+07:00,true,5.0,95,false,Stale data (cu hon hien tai > 15 phut - IN)
+IS-010,D001,10.774051,106.661922,2026-12-03T15:10:00+07:00,true,5.0,95,false,Stale data (cu hon hien tai > 25 phut - OUT)
+IS-011,D001,10.773200,106.659500,2026-12-03T14:30:00+07:00,true,5.0,95,false,Stale data (cu hon hien tai > 60 phut - IN)
+IS-012,D001,10.773150,106.659300,,false,5.0,95,false,Case hop le cuoi cung (IN)

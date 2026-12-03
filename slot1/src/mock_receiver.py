@@ -1,17 +1,17 @@
 #!/usr/bin/env python
 """
-Slot 1 – Mock HTTP Receiver (thay thế tạm Backend Slot 2 để test độc lập).
+Slot 1 – Mock HTTP Receiver (giả lập endpoint ingestion S2/S4 để test độc lập).
 
-Chạy server FastAPI tại port 8000, mở route POST /api/gps, in đẹp payload JSON nhận được
-kèm chẩn đoán nhanh (hợp lệ/lỗi/stale/khoảng cách tới tâm Safe Zone ĐH Bách Khoa TP.HCM)
-và trả về 200 OK.
+Mở route chính POST /api/v1/devices/{device_id}/locations (và alias POST /api/gps),
+in đẹp payload LocationFix nhận được kèm chẩn đoán nhanh (hợp lệ/lỗi/stale/khoảng cách
+tới tâm Safe Zone ĐH Bách Khoa TP.HCM) và trả về 200 OK.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-from typing import Any
+from typing import Any, Optional
 
 import uvicorn
 from fastapi import FastAPI, Request
@@ -38,7 +38,18 @@ except ImportError:
         validate_coordinates,
     )
 
-app = FastAPI(title="Slot 1 Mock GPS Receiver", version="1.0.0")
+ALLOWED_LOCATION_FIX_KEYS = {
+    "fix_id",
+    "device_id",
+    "latitude",
+    "longitude",
+    "timestamp",
+    "accuracy_m",
+    "battery",
+    "sos",
+}
+
+app = FastAPI(title="Slot 1 Mock GPS Receiver (S2/S4 Contract)", version="2.0.0")
 _received_count = 0
 
 
@@ -51,8 +62,7 @@ async def health() -> dict[str, Any]:
     }
 
 
-@app.post("/api/gps")
-async def receive_gps(request: Request) -> JSONResponse:
+async def _handle_location_post(request: Request, route_label: str, path_device_id: Optional[str] = None) -> JSONResponse:
     global _received_count
     _received_count += 1
 
@@ -65,15 +75,25 @@ async def receive_gps(request: Request) -> JSONResponse:
             content={"status": "error", "message": "Invalid JSON body"},
         )
 
-    is_valid, lat_f, lon_f, coord_reason = validate_coordinates(
-        payload.get("lat") if isinstance(payload, dict) else None,
-        payload.get("lon") if isinstance(payload, dict) else None,
-    )
+    is_dict = isinstance(payload, dict)
+    raw_lat = payload.get("latitude", payload.get("lat")) if is_dict else None
+    raw_lon = payload.get("longitude", payload.get("lon")) if is_dict else None
+
+    is_valid, lat_f, lon_f, coord_reason = validate_coordinates(raw_lat, raw_lon)
     stale, stale_reason = is_stale_timestamp(
-        payload.get("timestamp") if isinstance(payload, dict) else None
+        payload.get("timestamp") if is_dict else None
     )
 
     diagnostics: list[str] = []
+    if is_dict:
+        extra_keys = set(payload.keys()) - ALLOWED_LOCATION_FIX_KEYS
+        if extra_keys:
+            diagnostics.append(f"schema=EXTRA_KEYS({sorted(extra_keys)})")
+        else:
+            diagnostics.append("schema=S2_OK")
+        if path_device_id and payload.get("device_id") != path_device_id:
+            diagnostics.append(f"device_mismatch(path={path_device_id}, body={payload.get('device_id')})")
+
     if is_valid and lat_f is not None and lon_f is not None:
         dist_m = haversine_meters(
             DEFAULT_SAFE_ZONE_LAT, DEFAULT_SAFE_ZONE_LON, lat_f, lon_f
@@ -85,15 +105,12 @@ async def receive_gps(request: Request) -> JSONResponse:
     else:
         diagnostics.append(f"coords=INVALID ({coord_reason})")
 
-    if stale:
-        diagnostics.append(f"timestamp=STALE ({stale_reason})")
-    else:
-        diagnostics.append("timestamp=FRESH")
+    diagnostics.append(f"timestamp=STALE ({stale_reason})" if stale else "timestamp=FRESH")
 
-    print(f"\n================ [#{_received_count}] POST /api/gps ({now_iso_vn()}) ================")
+    print(f"\n================ [#{_received_count}] POST {route_label} ({now_iso_vn()}) ================")
     print(json.dumps(payload, indent=2, ensure_ascii=False))
     print(f"-> Chẩn đoán nhanh: {' | '.join(diagnostics)}")
-    print("=" * 68)
+    print("=" * 72)
 
     return JSONResponse(
         status_code=200,
@@ -106,9 +123,23 @@ async def receive_gps(request: Request) -> JSONResponse:
     )
 
 
+@app.post("/api/v1/devices/{device_id}/locations")
+async def receive_device_location(device_id: str, request: Request) -> JSONResponse:
+    return await _handle_location_post(
+        request,
+        route_label=f"/api/v1/devices/{device_id}/locations",
+        path_device_id=device_id,
+    )
+
+
+@app.post("/api/gps")
+async def receive_gps_legacy(request: Request) -> JSONResponse:
+    return await _handle_location_post(request, route_label="/api/gps")
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Slot 1 – Mock HTTP Receiver chạy ở port 8000 để test POST /api/gps."
+        description="Slot 1 – Mock HTTP Receiver chạy ở port 8000 để test ingestion S2/S4."
     )
     parser.add_argument("--host", default="0.0.0.0", help="Host bind (mặc định 0.0.0.0)")
     parser.add_argument("--port", type=int, default=8000, help="Port lắng nghe (mặc định 8000)")
@@ -117,7 +148,7 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
-    print(f"Khởi chạy Mock Receiver tại http://{args.host}:{args.port}/api/gps")
+    print(f"Khởi chạy Mock Receiver tại http://{args.host}:{args.port}/api/v1/devices/{{device_id}}/locations")
     uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
 
 

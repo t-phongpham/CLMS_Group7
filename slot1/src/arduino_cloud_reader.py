@@ -3,8 +3,9 @@
 Slot 1 – Arduino Cloud GPS Reader.
 
 Xác thực OAuth2 với Arduino Cloud API, đọc biến GPS (`Gps`) từ Thing (`ABC Thing`),
-parse chuỗi JSON {"lat":"...","lon":"..."} sang float, kiểm tra hợp lệ và gửi HTTP POST
-tới endpoint của Slot 2 theo schema chuẩn hóa.
+parse chuỗi JSON {"lat":"...","lon":"..."} sang float, chuẩn hóa về schema LocationFix
+của Slot 2 (fix_id, device_id, latitude, longitude, timestamp, accuracy_m, battery, sos)
+và gửi HTTP POST tới TARGET_ENDPOINT.
 """
 
 from __future__ import annotations
@@ -20,9 +21,25 @@ import requests
 from dotenv import load_dotenv
 
 try:
-    from src.gps_common import build_gps_payload, now_iso_vn, validate_coordinates
+    from src.gps_common import (
+        DEFAULT_DEVICE_ID,
+        DEFAULT_ENDPOINT_TEMPLATE,
+        build_location_fix_payload,
+        generate_fix_id,
+        now_iso_vn,
+        resolve_endpoint,
+        validate_coordinates,
+    )
 except ImportError:
-    from gps_common import build_gps_payload, now_iso_vn, validate_coordinates
+    from gps_common import (
+        DEFAULT_DEVICE_ID,
+        DEFAULT_ENDPOINT_TEMPLATE,
+        build_location_fix_payload,
+        generate_fix_id,
+        now_iso_vn,
+        resolve_endpoint,
+        validate_coordinates,
+    )
 
 ARDUINO_TOKEN_URL = "https://api2.arduino.cc/iot/v1/clients/token"
 ARDUINO_API_BASE = "https://api2.arduino.cc/iot/v2"
@@ -94,7 +111,6 @@ class ArduinoCloudClient:
 
         response = self._session.get(url, headers=headers, timeout=self.timeout)
         if response.status_code == 401:
-            # Token hết hạn -> làm mới và thử lại 1 lần
             token = self.authenticate(force=True)
             headers["Authorization"] = f"Bearer {token}"
             response = self._session.get(url, headers=headers, timeout=self.timeout)
@@ -150,8 +166,8 @@ def parse_arduino_gps_value(raw_value: Any) -> Tuple[Any, Any]:
     if not isinstance(data, dict):
         raise ValueError(f"Định dạng biến Gps không phải JSON object: {data!r}")
 
-    lat = data.get("lat")
-    lon = data.get("lon")
+    lat = data.get("lat") if "lat" in data else data.get("latitude")
+    lon = data.get("lon") if "lon" in data else data.get("longitude")
     return lat, lon
 
 
@@ -160,7 +176,7 @@ def send_payload(
     payload: dict[str, Any],
     timeout: float = DEFAULT_TIMEOUT_SEC,
 ) -> requests.Response:
-    """Gửi HTTP POST JSON payload tới endpoint của Slot 2."""
+    """Gửi HTTP POST JSON payload LocationFix tới endpoint của Slot 2 / Slot 4."""
     return requests.post(
         endpoint,
         json=payload,
@@ -171,10 +187,10 @@ def send_payload(
 
 def run_once(
     client: ArduinoCloudClient,
-    endpoint: str,
+    endpoint_template: str,
     device_id: str,
 ) -> bool:
-    """Thực hiện 1 chu kỳ: đọc Arduino Cloud -> validate -> POST tới Slot 2."""
+    """Thực hiện 1 chu kỳ: đọc Arduino Cloud -> validate -> POST LocationFix."""
     try:
         raw_value = client.fetch_gps_raw_value()
     except requests.RequestException as exc:
@@ -195,25 +211,29 @@ def run_once(
         print(f"[WARN] Tọa độ không hợp lệ ({reason}) | raw={raw_value!r} -> bỏ qua.")
         return False
 
-    payload = build_gps_payload(
+    # Theo contract S2: các trường tùy chọn Arduino không có thì gửi null (None)
+    payload = build_location_fix_payload(
+        fix_id=generate_fix_id("ARD"),
         device_id=device_id,
-        lat=lat_f,
-        lon=lon_f,
+        latitude=lat_f,
+        longitude=lon_f,
         timestamp=now_iso_vn(),
-        source="arduino_cloud",
+        accuracy_m=None,
+        battery=None,
+        sos=None,
     )
+    endpoint = resolve_endpoint(endpoint_template, device_id)
 
     try:
         resp = send_payload(endpoint, payload)
         if 200 <= resp.status_code < 300:
             print(
-                f"[OK] POST {endpoint} -> {resp.status_code} | "
+                f"[OK {resp.status_code}] POST {endpoint} | fix_id={payload['fix_id']} "
                 f"lat={lat_f:.6f}, lon={lon_f:.6f}, ts={payload['timestamp']}"
             )
             return True
         print(
-            f"[FAIL] POST {endpoint} -> HTTP {resp.status_code} | "
-            f"body={resp.text[:200]!r}"
+            f"[FAIL {resp.status_code}] POST {endpoint} | body={resp.text[:200]!r}"
         )
         return False
     except requests.RequestException as exc:
@@ -223,7 +243,7 @@ def run_once(
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Slot 1 – Đọc tọa độ GPS từ Arduino Cloud và đẩy HTTP POST tới Slot 2."
+        description="Slot 1 – Đọc tọa độ GPS từ Arduino Cloud và đẩy LocationFix tới Slot 2/4."
     )
     parser.add_argument(
         "--once",
@@ -240,13 +260,13 @@ def parse_args() -> argparse.Namespace:
         "--endpoint",
         type=str,
         default=None,
-        help="Endpoint đích HTTP POST. Mặc định lấy từ TARGET_ENDPOINT trong .env.",
+        help="Endpoint đích HTTP POST (hỗ trợ {device_id}). Mặc định lấy từ TARGET_ENDPOINT.",
     )
     parser.add_argument(
         "--device-id",
         type=str,
         default=None,
-        help="Mã thiết bị gửi lên. Mặc định lấy từ DEVICE_ID trong .env.",
+        help="Mã thiết bị đã đăng ký trong Slot 2 (mặc định D001 hoặc DEVICE_ID trong .env).",
     )
     return parser.parse_args()
 
@@ -259,14 +279,14 @@ def main() -> int:
     client_secret = os.getenv("ARDUINO_CLIENT_SECRET", "").strip()
     thing_id = os.getenv("ARDUINO_THING_ID", "").strip()
     variable_name = os.getenv("ARDUINO_VARIABLE_NAME", "Gps").strip() or "Gps"
-    endpoint = (
+    endpoint_template = (
         args.endpoint
-        or os.getenv("TARGET_ENDPOINT", "http://localhost:8000/api/gps").strip()
+        or os.getenv("TARGET_ENDPOINT", DEFAULT_ENDPOINT_TEMPLATE).strip()
     )
     device_id = (
         args.device_id
-        or os.getenv("DEVICE_ID", "abc-phone-01").strip()
-        or "abc-phone-01"
+        or os.getenv("DEVICE_ID", DEFAULT_DEVICE_ID).strip()
+        or DEFAULT_DEVICE_ID
     )
 
     try:
@@ -305,22 +325,23 @@ def main() -> int:
         variable_name=variable_name,
     )
 
-    print("=== Slot 1: Arduino Cloud GPS Reader ===")
+    resolved_url = resolve_endpoint(endpoint_template, device_id)
+    print("=== Slot 1: Arduino Cloud GPS Reader (S2 LocationFix) ===")
     print(f"Thing ID      : {thing_id}")
     print(f"Variable      : {variable_name}")
     print(f"Device ID     : {device_id}")
-    print(f"Target URL    : {endpoint}")
+    print(f"Target URL    : {resolved_url}")
     print(f"Mode          : {'--once (1 lần)' if args.once else f'Polling mỗi {interval}s'}")
-    print("========================================")
+    print("=========================================================")
 
     if args.once:
-        ok = run_once(client, endpoint, device_id)
+        ok = run_once(client, endpoint_template, device_id)
         return 0 if ok else 1
 
     try:
         while True:
             cycle_start = time.monotonic()
-            run_once(client, endpoint, device_id)
+            run_once(client, endpoint_template, device_id)
             elapsed = time.monotonic() - cycle_start
             sleep_time = max(0.0, interval - elapsed)
             if sleep_time > 0:
