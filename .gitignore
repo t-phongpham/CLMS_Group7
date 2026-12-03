@@ -19,6 +19,8 @@ test-results/
 *.sqlite3-*
 .idea/
 .vscode/
+.DS_Store
 data/*
 !data/mock_locations.csv
+!slot1/data/*.csv
 private_data/

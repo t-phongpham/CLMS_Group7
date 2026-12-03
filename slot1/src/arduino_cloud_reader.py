@@ -1,0 +1,334 @@
+#!/usr/bin/env python
+"""
+Slot 1 – Arduino Cloud GPS Reader.
+
+Xác thực OAuth2 với Arduino Cloud API, đọc biến GPS (`Gps`) từ Thing (`ABC Thing`),
+parse chuỗi JSON {"lat":"...","lon":"..."} sang float, kiểm tra hợp lệ và gửi HTTP POST
+tới endpoint của Slot 2 theo schema chuẩn hóa.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+from typing import Any, Optional, Tuple
+
+import requests
+from dotenv import load_dotenv
+
+try:
+    from src.gps_common import build_gps_payload, now_iso_vn, validate_coordinates
+except ImportError:
+    from gps_common import build_gps_payload, now_iso_vn, validate_coordinates
+
+ARDUINO_TOKEN_URL = "https://api2.arduino.cc/iot/v1/clients/token"
+ARDUINO_API_BASE = "https://api2.arduino.cc/iot/v2"
+ARDUINO_AUDIENCE = "https://api2.arduino.cc/iot"
+DEFAULT_TIMEOUT_SEC = 10.0
+
+
+class ArduinoCloudClient:
+    """Client OAuth2 đọc biến GPS từ Arduino IoT Cloud."""
+
+    def __init__(
+        self,
+        client_id: str,
+        client_secret: str,
+        thing_id: str,
+        variable_name: str = "Gps",
+        timeout: float = DEFAULT_TIMEOUT_SEC,
+    ) -> None:
+        self.client_id = client_id
+        self.client_secret = client_secret
+        self.thing_id = thing_id
+        self.variable_name = variable_name
+        self.timeout = timeout
+
+        self._session = requests.Session()
+        self._access_token: Optional[str] = None
+        self._token_expires_at: float = 0.0
+
+    def authenticate(self, force: bool = False) -> str:
+        """Lấy hoặc tái sử dụng OAuth2 access token từ Arduino Cloud."""
+        now = time.time()
+        if not force and self._access_token and now < (self._token_expires_at - 30.0):
+            return self._access_token
+
+        payload = {
+            "grant_type": "client_credentials",
+            "client_id": self.client_id,
+            "client_secret": self.client_secret,
+            "audience": ARDUINO_AUDIENCE,
+        }
+        headers = {"Content-Type": "application/x-www-form-urlencoded"}
+
+        response = self._session.post(
+            ARDUINO_TOKEN_URL,
+            data=payload,
+            headers=headers,
+            timeout=self.timeout,
+        )
+        response.raise_for_status()
+        data = response.json()
+
+        access_token = data.get("access_token")
+        if not access_token:
+            raise RuntimeError(f"Phản hồi OAuth2 không chứa access_token: {data}")
+
+        expires_in = float(data.get("expires_in", 300))
+        self._access_token = access_token
+        self._token_expires_at = now + expires_in
+        return self._access_token
+
+    def fetch_gps_raw_value(self) -> Any:
+        """Đọc giá trị mới nhất (`last_value`) của biến GPS trên Thing."""
+        token = self.authenticate()
+        url = f"{ARDUINO_API_BASE}/things/{self.thing_id}/properties"
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "Accept": "application/json",
+        }
+
+        response = self._session.get(url, headers=headers, timeout=self.timeout)
+        if response.status_code == 401:
+            # Token hết hạn -> làm mới và thử lại 1 lần
+            token = self.authenticate(force=True)
+            headers["Authorization"] = f"Bearer {token}"
+            response = self._session.get(url, headers=headers, timeout=self.timeout)
+
+        response.raise_for_status()
+        properties = response.json()
+        if not isinstance(properties, list):
+            raise RuntimeError(f"Dữ liệu properties trả về không hợp lệ: {properties!r}")
+
+        target_lower = self.variable_name.strip().lower()
+        for prop in properties:
+            if not isinstance(prop, dict):
+                continue
+            name = str(prop.get("name", "")).strip()
+            var_name = str(prop.get("variable_name", "")).strip()
+            if (
+                name == self.variable_name
+                or var_name == self.variable_name
+                or name.lower() == target_lower
+                or var_name.lower() == target_lower
+            ):
+                return prop.get("last_value")
+
+        available = [
+            f"{p.get('name')} ({p.get('variable_name')})"
+            for p in properties
+            if isinstance(p, dict)
+        ]
+        raise KeyError(
+            f"Không tìm thấy biến '{self.variable_name}' trong Thing '{self.thing_id}'. "
+            f"Các biến hiện có: {available}"
+        )
+
+
+def parse_arduino_gps_value(raw_value: Any) -> Tuple[Any, Any]:
+    """
+    Parse giá trị biến `Gps` trả về từ Arduino Cloud.
+    Hỗ trợ chuỗi JSON dạng '{"lat":"10.773","lon":"106.659"}' hoặc dict đã parse sẵn.
+    """
+    if raw_value is None:
+        raise ValueError("Giá trị biến Gps đang rỗng (None).")
+
+    data: Any = raw_value
+    if isinstance(raw_value, str):
+        text = raw_value.strip()
+        if not text:
+            raise ValueError("Giá trị biến Gps là chuỗi rỗng.")
+        try:
+            data = json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Không thể parse JSON từ biến Gps: {raw_value!r}") from exc
+
+    if not isinstance(data, dict):
+        raise ValueError(f"Định dạng biến Gps không phải JSON object: {data!r}")
+
+    lat = data.get("lat")
+    lon = data.get("lon")
+    return lat, lon
+
+
+def send_payload(
+    endpoint: str,
+    payload: dict[str, Any],
+    timeout: float = DEFAULT_TIMEOUT_SEC,
+) -> requests.Response:
+    """Gửi HTTP POST JSON payload tới endpoint của Slot 2."""
+    return requests.post(
+        endpoint,
+        json=payload,
+        headers={"Content-Type": "application/json"},
+        timeout=timeout,
+    )
+
+
+def run_once(
+    client: ArduinoCloudClient,
+    endpoint: str,
+    device_id: str,
+) -> bool:
+    """Thực hiện 1 chu kỳ: đọc Arduino Cloud -> validate -> POST tới Slot 2."""
+    try:
+        raw_value = client.fetch_gps_raw_value()
+    except requests.RequestException as exc:
+        print(f"[ERROR] Lỗi kết nối Arduino Cloud: {exc}")
+        return False
+    except Exception as exc:
+        print(f"[ERROR] Lỗi đọc biến '{client.variable_name}': {exc}")
+        return False
+
+    try:
+        raw_lat, raw_lon = parse_arduino_gps_value(raw_value)
+    except ValueError as exc:
+        print(f"[WARN] Bỏ qua dữ liệu không hợp lệ từ Arduino Cloud: {exc}")
+        return False
+
+    is_valid, lat_f, lon_f, reason = validate_coordinates(raw_lat, raw_lon)
+    if not is_valid:
+        print(f"[WARN] Tọa độ không hợp lệ ({reason}) | raw={raw_value!r} -> bỏ qua.")
+        return False
+
+    payload = build_gps_payload(
+        device_id=device_id,
+        lat=lat_f,
+        lon=lon_f,
+        timestamp=now_iso_vn(),
+        source="arduino_cloud",
+    )
+
+    try:
+        resp = send_payload(endpoint, payload)
+        if 200 <= resp.status_code < 300:
+            print(
+                f"[OK] POST {endpoint} -> {resp.status_code} | "
+                f"lat={lat_f:.6f}, lon={lon_f:.6f}, ts={payload['timestamp']}"
+            )
+            return True
+        print(
+            f"[FAIL] POST {endpoint} -> HTTP {resp.status_code} | "
+            f"body={resp.text[:200]!r}"
+        )
+        return False
+    except requests.RequestException as exc:
+        print(f"[ERROR] Không thể gửi tới {endpoint}: {exc}")
+        return False
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Slot 1 – Đọc tọa độ GPS từ Arduino Cloud và đẩy HTTP POST tới Slot 2."
+    )
+    parser.add_argument(
+        "--once",
+        action="store_true",
+        help="Chỉ đọc và gửi 1 lần rồi thoát (dùng để kiểm tra kết nối).",
+    )
+    parser.add_argument(
+        "--interval",
+        type=float,
+        default=None,
+        help="Chu kỳ polling (giây). Mặc định lấy từ SEND_INTERVAL_SEC trong .env (1.5s).",
+    )
+    parser.add_argument(
+        "--endpoint",
+        type=str,
+        default=None,
+        help="Endpoint đích HTTP POST. Mặc định lấy từ TARGET_ENDPOINT trong .env.",
+    )
+    parser.add_argument(
+        "--device-id",
+        type=str,
+        default=None,
+        help="Mã thiết bị gửi lên. Mặc định lấy từ DEVICE_ID trong .env.",
+    )
+    return parser.parse_args()
+
+
+def main() -> int:
+    load_dotenv()
+    args = parse_args()
+
+    client_id = os.getenv("ARDUINO_CLIENT_ID", "").strip()
+    client_secret = os.getenv("ARDUINO_CLIENT_SECRET", "").strip()
+    thing_id = os.getenv("ARDUINO_THING_ID", "").strip()
+    variable_name = os.getenv("ARDUINO_VARIABLE_NAME", "Gps").strip() or "Gps"
+    endpoint = (
+        args.endpoint
+        or os.getenv("TARGET_ENDPOINT", "http://localhost:8000/api/gps").strip()
+    )
+    device_id = (
+        args.device_id
+        or os.getenv("DEVICE_ID", "abc-phone-01").strip()
+        or "abc-phone-01"
+    )
+
+    try:
+        interval = (
+            args.interval
+            if args.interval is not None
+            else float(os.getenv("SEND_INTERVAL_SEC", "1.5"))
+        )
+        if interval <= 0:
+            raise ValueError("interval phải > 0")
+    except ValueError as exc:
+        print(f"[ERROR] Giá trị SEND_INTERVAL_SEC/--interval không hợp lệ: {exc}")
+        return 1
+
+    missing = [
+        name
+        for name, val in [
+            ("ARDUINO_CLIENT_ID", client_id),
+            ("ARDUINO_CLIENT_SECRET", client_secret),
+            ("ARDUINO_THING_ID", thing_id),
+        ]
+        if not val or val.startswith("your_")
+    ]
+    if missing:
+        print(
+            "[ERROR] Thiếu cấu hình Arduino Cloud trong file .env: "
+            + ", ".join(missing)
+        )
+        print("Hãy sao chép .env.example thành .env và điền thông tin xác thực thật.")
+        return 1
+
+    client = ArduinoCloudClient(
+        client_id=client_id,
+        client_secret=client_secret,
+        thing_id=thing_id,
+        variable_name=variable_name,
+    )
+
+    print("=== Slot 1: Arduino Cloud GPS Reader ===")
+    print(f"Thing ID      : {thing_id}")
+    print(f"Variable      : {variable_name}")
+    print(f"Device ID     : {device_id}")
+    print(f"Target URL    : {endpoint}")
+    print(f"Mode          : {'--once (1 lần)' if args.once else f'Polling mỗi {interval}s'}")
+    print("========================================")
+
+    if args.once:
+        ok = run_once(client, endpoint, device_id)
+        return 0 if ok else 1
+
+    try:
+        while True:
+            cycle_start = time.monotonic()
+            run_once(client, endpoint, device_id)
+            elapsed = time.monotonic() - cycle_start
+            sleep_time = max(0.0, interval - elapsed)
+            if sleep_time > 0:
+                time.sleep(sleep_time)
+    except KeyboardInterrupt:
+        print("\n[INFO] Đã dừng Arduino Cloud GPS Reader theo yêu cầu người dùng.")
+        return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
