@@ -1,13 +1,3 @@
-#!/usr/bin/env python
-"""
-Slot 1 – CSV/Excel GPS Simulator (chuẩn hóa theo LocationFix của Slot 2).
-
-Đọc dữ liệu GPS từ file .csv hoặc .xlsx, tự động cập nhật timestamp sang thời gian thực
-(hoặc giữ nguyên khi keep_timestamp=true để test stale data), chuẩn hóa về schema LocationFix
-(fix_id, device_id, latitude, longitude, timestamp, accuracy_m, battery, sos)
-và gửi HTTP POST tới TARGET_ENDPOINT.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -54,13 +44,11 @@ DEFAULT_TIMEOUT_SEC = 10.0
 
 
 def is_truthy(value: Any) -> bool:
-    """Chuyển đổi giá trị cột keep_timestamp sang bool."""
     parsed = parse_optional_bool(value)
     return bool(parsed) if parsed is not None else False
 
 
 def clean_cell(value: Any) -> Any:
-    """Chuyển NaN của pandas về None để serialize JSON an toàn."""
     if value is None:
         return None
     if isinstance(value, float) and pd.isna(value):
@@ -74,7 +62,6 @@ def clean_cell(value: Any) -> Any:
 
 
 def load_dataset(file_path: Path) -> pd.DataFrame:
-    """Đọc dữ liệu từ file .csv hoặc .xlsx (hỗ trợ cả cột latitude/longitude và lat/lon)."""
     if not file_path.exists():
         raise FileNotFoundError(f"Không tìm thấy file dữ liệu: {file_path}")
 
@@ -100,11 +87,6 @@ def load_dataset(file_path: Path) -> pd.DataFrame:
 
 
 def resolve_timestamp(row: dict[str, Any]) -> str:
-    """
-    Lấy timestamp cho bản ghi:
-    - Nếu keep_timestamp=true và cột timestamp có giá trị -> giữ nguyên để test stale data.
-    - Ngược lại -> cập nhật sang thời gian thực hiện tại (+07:00, millisecond).
-    """
     keep_ts = is_truthy(row.get("keep_timestamp"))
     raw_ts = clean_cell(row.get("timestamp"))
     if keep_ts and raw_ts is not None:
@@ -113,10 +95,6 @@ def resolve_timestamp(row: dict[str, Any]) -> str:
 
 
 def resolve_raw_number(value: Any) -> Any:
-    """
-    Trong chế độ --raw: chuyển sang float nếu parse được số hợp lệ,
-    nếu không giữ nguyên giá trị lỗi (None hoặc chuỗi gốc) để Slot 2 test bắt lỗi.
-    """
     cleaned = clean_cell(value)
     if cleaned is None:
         return None

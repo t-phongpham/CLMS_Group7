@@ -1,13 +1,3 @@
-#!/usr/bin/env python
-"""
-Slot 1 – Arduino Cloud GPS Reader.
-
-Xác thực OAuth2 với Arduino Cloud API, đọc biến GPS (`Gps`) từ Thing (`ABC Thing`),
-parse chuỗi JSON {"lat":"...","lon":"..."} sang float, chuẩn hóa về schema LocationFix
-của Slot 2 (fix_id, device_id, latitude, longitude, timestamp, accuracy_m, battery, sos)
-và gửi HTTP POST tới TARGET_ENDPOINT.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -48,8 +38,6 @@ DEFAULT_TIMEOUT_SEC = 10.0
 
 
 class ArduinoCloudClient:
-    """Client OAuth2 đọc biến GPS từ Arduino IoT Cloud."""
-
     def __init__(
         self,
         client_id: str,
@@ -69,7 +57,6 @@ class ArduinoCloudClient:
         self._token_expires_at: float = 0.0
 
     def authenticate(self, force: bool = False) -> str:
-        """Lấy hoặc tái sử dụng OAuth2 access token từ Arduino Cloud."""
         now = time.time()
         if not force and self._access_token and now < (self._token_expires_at - 30.0):
             return self._access_token
@@ -101,7 +88,6 @@ class ArduinoCloudClient:
         return self._access_token
 
     def fetch_gps_raw_value(self) -> Any:
-        """Đọc giá trị mới nhất (`last_value`) của biến GPS trên Thing."""
         token = self.authenticate()
         url = f"{ARDUINO_API_BASE}/things/{self.thing_id}/properties"
         headers = {
@@ -146,10 +132,6 @@ class ArduinoCloudClient:
 
 
 def parse_arduino_gps_value(raw_value: Any) -> Tuple[Any, Any]:
-    """
-    Parse giá trị biến `Gps` trả về từ Arduino Cloud.
-    Hỗ trợ chuỗi JSON dạng '{"lat":"10.773","lon":"106.659"}' hoặc dict đã parse sẵn.
-    """
     if raw_value is None:
         raise ValueError("Giá trị biến Gps đang rỗng (None).")
 
@@ -176,7 +158,6 @@ def send_payload(
     payload: dict[str, Any],
     timeout: float = DEFAULT_TIMEOUT_SEC,
 ) -> requests.Response:
-    """Gửi HTTP POST JSON payload LocationFix tới endpoint của Slot 2 / Slot 4."""
     return requests.post(
         endpoint,
         json=payload,
@@ -190,7 +171,6 @@ def run_once(
     endpoint_template: str,
     device_id: str,
 ) -> bool:
-    """Thực hiện 1 chu kỳ: đọc Arduino Cloud -> validate -> POST LocationFix."""
     try:
         raw_value = client.fetch_gps_raw_value()
     except requests.RequestException as exc:
@@ -211,7 +191,6 @@ def run_once(
         print(f"[WARN] Tọa độ không hợp lệ ({reason}) | raw={raw_value!r} -> bỏ qua.")
         return False
 
-    # Theo contract S2: các trường tùy chọn Arduino không có thì gửi null (None)
     payload = build_location_fix_payload(
         fix_id=generate_fix_id("ARD"),
         device_id=device_id,

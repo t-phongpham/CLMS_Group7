@@ -1,12 +1,3 @@
-#!/usr/bin/env python
-"""
-Slot 1 – Mock HTTP Receiver (giả lập endpoint ingestion S2/S4 để test độc lập).
-
-Mở route chính POST /api/v1/devices/{device_id}/locations (và alias POST /api/gps),
-in đẹp payload LocationFix nhận được kèm chẩn đoán nhanh (hợp lệ/lỗi/stale/khoảng cách
-tới tâm Safe Zone ĐH Bách Khoa TP.HCM) và trả về 200 OK.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -62,7 +53,11 @@ async def health() -> dict[str, Any]:
     }
 
 
-async def _handle_location_post(request: Request, route_label: str, path_device_id: Optional[str] = None) -> JSONResponse:
+async def _handle_location_post(
+    request: Request,
+    route_label: str,
+    path_device_id: Optional[str] = None,
+) -> JSONResponse:
     global _received_count
     _received_count += 1
 
