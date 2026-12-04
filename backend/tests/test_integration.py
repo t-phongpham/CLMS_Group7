@@ -28,9 +28,11 @@ def test_fastapi_health_docs_and_database_startup(tmp_path):
                 docs = await client.get("/docs")
                 assert docs.status_code == 200 and "Swagger UI" in docs.text
                 openapi = await client.get("/openapi.json")
-                assert set(openapi.json()["paths"]) == {"/health"}
+                assert "/health" in openapi.json()["paths"]
+                assert "/api/v1/auth/login" in openapi.json()["paths"]
             with app.state.sessions() as session:
-                assert set(inspect(session.get_bind()).get_table_names()) == {"devices", "safe_zones"}
+                tables = set(inspect(session.get_bind()).get_table_names())
+                assert {"devices", "safe_zones", "guardians", "guardian_devices"} <= tables
 
     asyncio.run(exercise_app())
 

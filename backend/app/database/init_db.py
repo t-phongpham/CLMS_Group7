@@ -6,12 +6,14 @@ from app.core.config import Settings
 from app.database.base import Base
 from app.database.connection import create_database
 from app.models.device import Device
+from app.models.guardian import Guardian, GuardianDevice
 from app.models.safe_zone import SafeZone
 
 
 def initialize_database(engine: Engine) -> None:
-    """Create missing S2 tables without altering existing tables."""
-    Base.metadata.create_all(engine, tables=[Device.__table__, SafeZone.__table__])
+    """Create missing S2/S4 tables without altering existing tables."""
+    tables = [Device.__table__, SafeZone.__table__, Guardian.__table__, GuardianDevice.__table__]
+    Base.metadata.create_all(engine, tables=tables)
 
 
 def main() -> None:
