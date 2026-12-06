@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CLMS · Guardian Login</title>
+<link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+<main class="login-page">
+  <form id="login-form" class="card login-card">
+    <h1>CLMS</h1>
+    <p class="subtitle">Guardian sign in</p>
+    <label for="email">Email</label>
+    <input id="email" type="email" required autocomplete="username" value="parent@demo.com" />
+    <label for="password">Password</label>
+    <input id="password" type="password" required autocomplete="current-password" value="Demo1234!" />
+    <button type="submit">Sign in</button>
+    <p id="login-error" class="error" hidden></p>
+  </form>
+</main>
+<script src="js/api.js"></script>
+<script src="js/login.js"></script>
+</body>
+</html>

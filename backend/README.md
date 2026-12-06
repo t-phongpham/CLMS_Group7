@@ -17,6 +17,7 @@ On macOS or Linux, use `../.venv/bin/python` for the commands after `cd backend`
 
 - [Health check](http://127.0.0.1:8000/health)
 - [Swagger UI](http://127.0.0.1:8000/docs)
+- [Guardian dashboard](http://127.0.0.1:8000/) — served from `../frontend`. Sign in with the seeded guardian: `parent@demo.com` / `Demo1234!`.
 
 Run one backend worker so fixes, geofence state, and alerts share the same process. A reload or restart clears the process-local state.
 
@@ -34,4 +35,4 @@ The replay command seeds a fresh in-memory SQLite database with `D001` and the 1
 
 Place private GPS files in the ignored `private_data/` directory. The repository sample is simulated, including the accuracy, battery, and SOS values.
 
-See the [backend contract](../docs/backend-contract.md) for typed interfaces and the [module report](../docs/module-reports/S2-report.md) for traceability, test results, and the Slot 5 demo.
+See the [backend contract](../docs/backend-contract.md) for typed interfaces and the [S2](../docs/module-reports/S2-report.md), [S3](../docs/module-reports/S3-report.md), and [S4](../docs/module-reports/S4-report.md) module reports for traceability, test results, and demo guides.

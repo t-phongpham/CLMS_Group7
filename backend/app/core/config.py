@@ -15,3 +15,7 @@ class Settings(BaseSettings):
     max_fix_gap_seconds: float = Field(default=30, gt=0, allow_inf_nan=False)
     max_fix_age_seconds: float = Field(default=60, gt=0, allow_inf_nan=False)
     max_location_accuracy_meters: float = Field(default=50, gt=0, allow_inf_nan=False)
+    jwt_secret_key: str = "dev-secret-change-me-32-bytes-minimum"
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = Field(default=1440, gt=0)
+    device_ingest_secret: str = "dev-ingest-secret"
