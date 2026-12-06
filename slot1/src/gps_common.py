@@ -131,6 +131,44 @@ def haversine_meters(lat1: float, lon1: float, lat2: float, lon2: float) -> floa
     return 2.0 * earth_radius_m * math.atan2(math.sqrt(a), math.sqrt(1.0 - a))
 
 
+def build_request_headers(
+    device_key: Optional[str] = None,
+    ingest_secret: Optional[str] = None,
+) -> dict[str, str]:
+    headers = {"Content-Type": "application/json"}
+    if device_key:
+        headers["X-Device-Key"] = device_key
+    elif ingest_secret:
+        headers["X-Device-Secret"] = ingest_secret
+    return headers
+
+
+def describe_auth(device_key: Optional[str], ingest_secret: Optional[str]) -> str:
+    if device_key:
+        return "X-Device-Key"
+    if ingest_secret:
+        return "X-Device-Secret"
+    return "none"
+
+
+def summarize_backend_response(response: Any) -> str:
+    try:
+        body = response.json()
+    except ValueError:
+        return ""
+    if not isinstance(body, dict) or "accepted" not in body:
+        return ""
+    summary = f" backend={body.get('status')}"
+    events = body.get("events") or []
+    if events:
+        summary += " events=" + ",".join(
+            f"{event.get('event_type')}({event.get('zone_name')})" for event in events
+        )
+    if body.get("rejection_reason") and not body.get("accepted"):
+        summary += f" reason={body['rejection_reason']!r}"
+    return summary
+
+
 def build_location_fix_payload(
     device_id: str,
     latitude: Any,

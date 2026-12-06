@@ -124,6 +124,21 @@ python src/arduino_cloud_reader.py --once
 python src/arduino_cloud_reader.py
 ```
 
+### 3.4. Gửi vào backend thật (S2 + S4)
+
+Backend thật cũng chạy ở port 8000 nên **không** bật `mock_receiver.py` cùng lúc. File `.env.example` đã có sẵn khóa thiết bị demo `DEVICE_KEY=clms-demo-d001-device-key` (được tạo bởi `python -m scripts.seed_data` trong `backend/`). Simulator và Arduino reader gửi khóa này qua header `X-Device-Key`.
+
+```bash
+python src/simulator.py --file data/test_normal_route.csv --interval 1.5
+python src/simulator.py --file data/test_normal_route.csv --interval 1.5 --fresh-ids
+python src/arduino_cloud_reader.py --device-key clms-demo-d001-device-key
+```
+
+- Mỗi dòng in thêm `backend=<status>` và các sự kiện sinh ra, ví dụ `backend=ACCEPTED events=GEOFENCE_EXIT(HCMUT Campus)`.
+- Dữ liệu lỗi bị trả về `422` kèm `backend=INVALID` hoặc `backend=OUT_OF_ORDER` và lý do.
+- Backend nhớ `fix_id` suốt vòng đời process. Muốn phát lại cùng một file mà không restart backend thì thêm `--fresh-ids`.
+- Seed backend có Safe Zone **HCMUT Campus** (tâm `10.7730, 106.6590`, bán kính `200m`) khớp với 4 bộ dữ liệu bên dưới.
+
 ---
 
 ## 4. Mô tả 4 bộ dữ liệu kiểm thử trong `slot1/data/`
