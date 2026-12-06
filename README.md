@@ -7,6 +7,10 @@ The Children's Location Monitoring System helps guardians monitor a child's devi
 - **S3** provides the guardian dashboard with a live map, zone status, Safe Zone management, and alert popups.
 - **S4** provides authentication, owner and viewer authorization, device authentication, and the REST API.
 
+![Guardian dashboard](docs/images/dashboard-owner.jpg)
+
+More screenshots are in the [S3 report](docs/module-reports/S3-report.md#screenshots).
+
 ## Quick start
 
 ```sh

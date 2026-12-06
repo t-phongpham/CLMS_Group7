@@ -20,6 +20,30 @@ S3 is the guardian dashboard. A guardian signs in, sees where the child's device
 | Connection indicator | "Live" with the last refresh time, or "Offline" with a toast when the server stops responding and another when it recovers. |
 | Multiple devices | A device picker appears when a guardian is linked to more than one device. The choice is remembered. |
 
+### Screenshots
+
+These are captured from the running system after replaying `slot1/data/test_normal_route.csv`.
+
+Owner dashboard after the device left HCMUT Campus and returned. Both alerts are acknowledged, the campus circle is green, and School is red.
+
+![Owner dashboard](../images/dashboard-owner.jpg)
+
+Warning popup when the exit is confirmed at NR-007.
+
+![Alert popup](../images/alert-popup.jpg)
+
+Adding a Safe Zone with "Pick center on map". The dashed circle previews the new zone before it is saved.
+
+![Safe Zone editor](../images/safe-zone-editor.jpg)
+
+Viewer account with the same live data, no editing controls, and a view-only note.
+
+![Viewer dashboard](../images/dashboard-viewer.jpg)
+
+Sign-in page with the Owner and Viewer demo accounts.
+
+![Sign-in page](../images/login.jpg)
+
 ## 3. Architecture and implementation
 
 | File | Role |

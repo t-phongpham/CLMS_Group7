@@ -63,6 +63,8 @@ Do not run `slot1/src/mock_receiver.py` at the same time, because it also uses p
 
 ## 4. Demo script (about 8 minutes)
 
+The [S3 screenshots](module-reports/S3-report.md#screenshots) show what each screen should look like.
+
 | # | Action | What to show |
 | --- | --- | --- |
 | 1 | Open the sign-in page and click Owner. | Branded sign-in page. The dashboard shows School and HCMUT Campus zones on the map, both UNKNOWN until fixes arrive. |
