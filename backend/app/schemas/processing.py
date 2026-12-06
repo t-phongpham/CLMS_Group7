@@ -1,5 +1,3 @@
-"""Processing results shared with API and safety modules."""
-
 from datetime import datetime
 from enum import StrEnum
 

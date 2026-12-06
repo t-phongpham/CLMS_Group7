@@ -1,5 +1,3 @@
-"""Safe Zone business validation, persistence, and live state reset."""
-
 from datetime import UTC
 from uuid import UUID
 

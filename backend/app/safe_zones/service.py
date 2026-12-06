@@ -1,5 +1,3 @@
-"""Safe Zone transactions and geofence state invalidation."""
-
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.geofence.state_machine import GeofenceStates
@@ -10,11 +8,11 @@ from app.schemas.safe_zone import SafeZoneCreate, SafeZoneRead, SafeZoneUpdate
 
 
 class DeviceNotFoundError(LookupError):
-    """The supplied device ID does not exist."""
+    pass
 
 
 class SafeZoneNotFoundError(LookupError):
-    """The supplied Safe Zone ID does not exist."""
+    pass
 
 
 class SafeZoneService:
@@ -23,7 +21,6 @@ class SafeZoneService:
         self._states = states
 
     def create_safe_zone(self, data: SafeZoneCreate) -> SafeZoneRead:
-        """Create a circular zone for an existing device."""
         with self._states.lock, self._sessions.begin() as session:
             if session.get(Device, data.device_id) is None:
                 raise DeviceNotFoundError(data.device_id)
@@ -33,12 +30,10 @@ class SafeZoneService:
             return SafeZoneRead.model_validate(zone)
 
     def get_safe_zone(self, zone_id: str) -> SafeZoneRead:
-        """Read a zone by ID, including inactive zones."""
         with self._states.lock, self._sessions() as session:
             return SafeZoneRead.model_validate(self._require_zone(session, zone_id))
 
     def get_safe_zones(self, device_id: str, *, active_only: bool = False) -> tuple[SafeZoneRead, ...]:
-        """List zones for a device by zone ID."""
         with self._states.lock, self._sessions() as session:
             return tuple(
                 SafeZoneRead.model_validate(zone)
@@ -46,7 +41,6 @@ class SafeZoneService:
             )
 
     def update_safe_zone(self, zone_id: str, data: SafeZoneUpdate) -> SafeZoneRead:
-        """Patch a zone and reset state only after a successful commit."""
         with self._states.lock:
             with self._sessions.begin() as session:
                 zone = self._require_zone(session, zone_id)
@@ -63,7 +57,6 @@ class SafeZoneService:
             return result
 
     def delete_safe_zone(self, zone_id: str) -> None:
-        """Delete a zone and clear its live state after committing."""
         with self._states.lock:
             with self._sessions.begin() as session:
                 zone = self._require_zone(session, zone_id)

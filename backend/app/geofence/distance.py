@@ -1,12 +1,9 @@
-"""Spherical GPS distance in meters."""
-
 from math import asin, cos, radians, remainder, sin, sqrt
 
 EARTH_RADIUS_M = 6_371_000
 
 
 def haversine_distance(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Return the great-circle distance between two valid coordinates."""
     first_latitude = radians(lat1)
     second_latitude = radians(lat2)
     delta_latitude = second_latitude - first_latitude

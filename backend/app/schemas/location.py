@@ -1,5 +1,3 @@
-"""Normalized GPS fixes from S1 adapters or S4 ingestion."""
-
 from pydantic import BaseModel, ConfigDict
 
 from app.schemas.common import BatteryPercent, Latitude, Longitude, NonEmptyString, NonNegativeMeters, UTCTimestamp

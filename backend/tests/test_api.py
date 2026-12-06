@@ -1,5 +1,3 @@
-"""End-to-end HTTP walkthrough of the S4 guardian API."""
-
 from datetime import UTC, datetime
 from pathlib import Path
 

@@ -1,5 +1,3 @@
-"""Keep confirmed and pending geofence states per device and zone."""
-
 from dataclasses import dataclass
 from datetime import datetime
 from threading import RLock
@@ -16,7 +14,6 @@ from app.schemas.processing import (
 
 @dataclass
 class ZoneState:
-    """Track one zone's confirmation evidence under the shared state lock."""
 
     confirmed: ConfirmedState = ConfirmedState.UNKNOWN
     pending: ConfirmedState | None = None
@@ -41,7 +38,6 @@ class ZoneState:
         now: datetime,
         settings: Settings,
     ) -> bool:
-        """Update the observation and report a transition from a known state."""
         self.quality = quality
         self.evaluation = evaluation
         if timestamp is not None:
@@ -79,7 +75,6 @@ class ZoneState:
         return was_known
 
     def snapshot(self, device_id: str, zone_id: str) -> GeofenceStatus:
-        """Return an immutable status, including the most recent observation."""
         return GeofenceStatus(
             device_id=device_id,
             zone_id=zone_id,
@@ -94,7 +89,6 @@ class ZoneState:
 
 
 class GeofenceStates:
-    """Share a lock across location processing and Safe Zone changes."""
 
     def __init__(self) -> None:
         self.lock = RLock()

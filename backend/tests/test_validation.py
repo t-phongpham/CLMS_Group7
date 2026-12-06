@@ -1,5 +1,3 @@
-"""Location normalization and rejection cases."""
-
 from datetime import UTC, timedelta
 
 import pytest

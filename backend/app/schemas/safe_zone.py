@@ -1,5 +1,3 @@
-"""Safe Zone create, patch, and read contracts."""
-
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from app.schemas.common import Latitude, Longitude, NonEmptyString, RadiusMeters, UTCTimestamp

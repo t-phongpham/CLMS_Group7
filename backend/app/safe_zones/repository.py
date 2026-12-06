@@ -1,5 +1,3 @@
-"""Queries for circular zones persisted in SQLite."""
-
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 

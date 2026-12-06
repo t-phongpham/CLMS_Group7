@@ -1,5 +1,3 @@
-"""Normalize input and check GPS fix freshness against an aware clock."""
-
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
@@ -39,7 +37,6 @@ def _read_field(adapter: TypeAdapter[_Value], value: object) -> _Value | None:
 def validate_location(
     payload: LocationPayload, *, now: datetime, max_fix_age_seconds: float
 ) -> LocationValidation:
-    """Return schema and timestamp validation without mutating the live state."""
     clock_time = _timestamp.validate_python(now)
     try:
         fix = LocationFix.model_validate(payload)

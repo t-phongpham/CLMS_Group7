@@ -1,5 +1,3 @@
-"""Numerical checks for spherical distances."""
-
 from math import isfinite, pi
 
 import pytest

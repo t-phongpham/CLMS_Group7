@@ -1,5 +1,3 @@
-"""Build SQLite engines and transaction-capable session factories."""
-
 from sqlalchemy import create_engine, event
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
@@ -7,7 +5,6 @@ from sqlalchemy.pool import StaticPool
 
 
 def create_database(database_url: str) -> tuple[Engine, sessionmaker[Session]]:
-    """Enable foreign keys on every connection and share in-memory test databases."""
     url = make_url(database_url)
     if url.get_backend_name() != "sqlite":
         raise ValueError("The CLMS prototype requires a SQLite database URL.")
