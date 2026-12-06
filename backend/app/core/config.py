@@ -1,5 +1,3 @@
-"""Central prototype settings."""
-
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -15,7 +13,9 @@ class Settings(BaseSettings):
     max_fix_gap_seconds: float = Field(default=30, gt=0, allow_inf_nan=False)
     max_fix_age_seconds: float = Field(default=60, gt=0, allow_inf_nan=False)
     max_location_accuracy_meters: float = Field(default=50, gt=0, allow_inf_nan=False)
-    jwt_secret_key: str = "dev-secret-change-me-32-bytes-minimum"
+    jwt_secret_key: str = Field(default="dev-secret-change-me-32-bytes-minimum", min_length=32)
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = Field(default=1440, gt=0)
     device_ingest_secret: str = "dev-ingest-secret"
+    login_max_attempts: int = Field(default=5, ge=1)
+    login_lockout_seconds: float = Field(default=300, gt=0, allow_inf_nan=False)

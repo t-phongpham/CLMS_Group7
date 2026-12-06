@@ -1,11 +1,15 @@
-"""Guardian accounts and their device access links."""
-
+from enum import StrEnum
 from uuid import uuid4
 
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import Enum, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
+
+
+class GuardianRole(StrEnum):
+    OWNER = "owner"
+    VIEWER = "viewer"
 
 
 class Guardian(Base):
@@ -22,3 +26,11 @@ class GuardianDevice(Base):
 
     guardian_id: Mapped[str] = mapped_column(ForeignKey("guardians.id"), primary_key=True)
     device_id: Mapped[str] = mapped_column(ForeignKey("devices.id"), primary_key=True)
+    role: Mapped[GuardianRole] = mapped_column(
+        Enum(
+            GuardianRole, values_callable=lambda enum: [member.value for member in enum],
+            native_enum=False, length=16,
+        ),
+        default=GuardianRole.OWNER,
+        server_default=GuardianRole.OWNER.value,
+    )

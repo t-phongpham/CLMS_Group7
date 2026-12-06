@@ -1,10 +1,8 @@
-"""FastAPI application factory and Uvicorn entry point."""
-
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -25,9 +23,22 @@ _ERROR_STATUS = {
     DeviceAccessDeniedError: 403,
 }
 
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+
+def _error_handler(status_code: int) -> Callable[[Request, Exception], JSONResponse]:
+    def handle(_request: Request, exc: Exception) -> JSONResponse:
+        return JSONResponse(status_code=status_code, content={"detail": str(exc)})
+
+    return handle
+
 
 def create_app(settings: Settings | None = None) -> FastAPI:
-    """Initialize shared services and create missing S2/S4 tables on startup."""
     config = settings if settings is not None else Settings()
 
     @asynccontextmanager
@@ -46,10 +57,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(router)
 
     for exc_type, status_code in _ERROR_STATUS.items():
-        application.add_exception_handler(
-            exc_type,
-            lambda _request, exc, status_code=status_code: JSONResponse(status_code, {"detail": str(exc)}),
-        )
+        application.add_exception_handler(exc_type, _error_handler(status_code))
+
+    @application.middleware("http")
+    async def add_security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        response = await call_next(request)
+        for header, value in _SECURITY_HEADERS.items():
+            response.headers.setdefault(header, value)
+        cache_policy = "no-store" if request.url.path.startswith("/api/") else "no-cache"
+        response.headers.setdefault("Cache-Control", cache_policy)
+        return response
 
     if _FRONTEND_DIR.is_dir():
         application.mount("/", StaticFiles(directory=_FRONTEND_DIR, html=True), name="frontend")
