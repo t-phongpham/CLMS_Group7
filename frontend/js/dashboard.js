@@ -247,6 +247,21 @@ function renderDeviceCard() {
     .join("");
 }
 
+function zoneTone(zone, status) {
+  if (!zone.is_active || !status) return "";
+  if (status.confirmed_state === "INSIDE") return "ok";
+  if (status.confirmed_state === "OUTSIDE") return "danger";
+  return "";
+}
+
+function renderZoneDots() {
+  const statuses = statusByZone();
+  document.querySelectorAll("#zone-list .zone-item").forEach((item) => {
+    const zone = state.zones.find((candidate) => candidate.id === item.dataset.zoneId);
+    if (zone) item.querySelector(".zone-dot").className = `zone-dot ${zoneTone(zone, statuses.get(zone.id))}`.trim();
+  });
+}
+
 function renderZones() {
   const list = $("zone-list");
   const statuses = statusByZone();
@@ -258,8 +273,7 @@ function renderZones() {
     list.innerHTML = `<li class="empty">${isOwner() ? "Create the first Safe Zone below." : "The device owner has not created any Safe Zones."}</li>`;
   } else {
     list.innerHTML = state.zones.map((zone) => {
-      const status = statuses.get(zone.id);
-      const tone = !zone.is_active || !status ? "" : status.confirmed_state === "INSIDE" ? "ok" : status.confirmed_state === "OUTSIDE" ? "danger" : "";
+      const tone = zoneTone(zone, statuses.get(zone.id));
       const actions = isOwner()
         ? `<div class="zone-actions">
             <label class="switch" title="${zone.is_active ? "Pause monitoring" : "Resume monitoring"}">
@@ -332,6 +346,7 @@ function renderLive() {
   renderBatteryStat();
   renderAlertStat();
   renderZoneStatus();
+  renderZoneDots();
   renderDeviceCard();
   renderAlerts();
   renderMap();
