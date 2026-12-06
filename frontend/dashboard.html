@@ -4,48 +4,172 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>CLMS · Guardian Dashboard</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
 <header class="topbar">
-  <h1>CLMS Guardian Dashboard</h1>
-  <button id="logout-button" class="link-button">Sign out</button>
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+    </span>
+    <div><strong>CLMS</strong><span>Guardian Dashboard</span></div>
+  </div>
+  <div class="topbar-center">
+    <label id="device-picker" class="device-picker" hidden>
+      <span>Device</span>
+      <select id="device-select"></select>
+    </label>
+  </div>
+  <div class="topbar-right">
+    <span id="connection" class="connection"><span class="dot"></span><span id="connection-text">Connecting</span></span>
+    <div class="user-chip">
+      <span id="user-avatar" class="avatar">?</span>
+      <div><strong id="user-name">Guardian</strong><span id="user-role" class="role-badge">owner</span></div>
+    </div>
+    <button id="logout-button" class="btn btn-ghost btn-sm">Sign out</button>
+  </div>
 </header>
 
 <main class="dashboard">
-  <section class="card">
-    <h2>Device status</h2>
-    <div id="device-status">Loading…</div>
+  <section class="stats">
+    <article id="stat-safety" class="stat">
+      <span class="stat-label">Safety status</span>
+      <strong id="stat-safety-value" class="stat-value">Loading</strong>
+      <span id="stat-safety-sub" class="stat-sub"></span>
+    </article>
+    <article id="stat-fix" class="stat">
+      <span class="stat-label">Last location</span>
+      <strong id="stat-fix-value" class="stat-value">No data</strong>
+      <span id="stat-fix-sub" class="stat-sub"></span>
+    </article>
+    <article id="stat-battery" class="stat">
+      <span class="stat-label">Battery</span>
+      <strong id="stat-battery-value" class="stat-value">Unknown</strong>
+      <div class="battery"><div class="battery-bar"><span id="stat-battery-bar"></span></div></div>
+    </article>
+    <article id="stat-alerts" class="stat">
+      <span class="stat-label">Open alerts</span>
+      <strong id="stat-alerts-value" class="stat-value">0</strong>
+      <span id="stat-alerts-sub" class="stat-sub"></span>
+    </article>
   </section>
 
-  <section class="card">
-    <h2>Safe Zones</h2>
-    <ul id="safe-zone-list"></ul>
-    <form id="safe-zone-form">
-      <input id="zone-name" placeholder="Zone name" required />
-      <input id="zone-lat" type="number" step="any" placeholder="Latitude" required />
-      <input id="zone-lon" type="number" step="any" placeholder="Longitude" required />
-      <input id="zone-radius" type="number" step="any" min="1" placeholder="Radius (m)" required />
-      <button type="submit">Add Safe Zone</button>
-    </form>
-  </section>
+  <section class="grid">
+    <div class="col-main">
+      <section class="card map-card">
+        <header class="card-header">
+          <div>
+            <h2>Live map</h2>
+            <p class="card-sub">Safe Zones are colored by the confirmed state of the device.</p>
+          </div>
+          <div class="card-actions">
+            <button id="recenter-button" type="button" class="btn btn-secondary btn-sm">Recenter</button>
+          </div>
+        </header>
+        <div id="map" class="map"></div>
+        <div id="map-fallback" class="map-fallback" hidden>The map library could not load, possibly because the computer is offline. Zone status and alerts keep updating.</div>
+        <div id="pick-banner" class="pick-banner" hidden>
+          <span>Click on the map to place the Safe Zone center.</span>
+          <button id="pick-cancel" type="button" class="btn btn-secondary btn-sm">Cancel</button>
+        </div>
+        <div class="map-legend">
+          <span class="legend-item legend-ok"><span class="legend-swatch"></span>Inside</span>
+          <span class="legend-item legend-danger"><span class="legend-swatch"></span>Outside</span>
+          <span class="legend-item legend-neutral"><span class="legend-swatch"></span>Unknown or paused</span>
+          <span class="legend-item"><span class="legend-swatch legend-device"></span>Latest position</span>
+        </div>
+      </section>
 
-  <section class="card">
-    <h2>Alerts</h2>
-    <ul id="alert-list"></ul>
+      <section class="card">
+        <header class="card-header">
+          <div>
+            <h2>Safe Zones</h2>
+            <p id="zones-sub" class="card-sub"></p>
+          </div>
+        </header>
+        <ul id="zone-list" class="list"></ul>
+        <form id="zone-form" class="zone-form" novalidate>
+          <h3 id="zone-form-title">Add a Safe Zone</h3>
+          <div class="form-grid">
+            <label class="field field-wide"><span>Name</span><input id="zone-name" maxlength="60" placeholder="Home, School, Grandma's house" /></label>
+            <label class="field"><span>Center latitude</span><input id="zone-lat" type="number" step="any" placeholder="10.773000" /></label>
+            <label class="field"><span>Center longitude</span><input id="zone-lon" type="number" step="any" placeholder="106.659000" /></label>
+            <label class="field"><span>Radius (m)</span><input id="zone-radius" type="number" step="any" min="1" value="150" /></label>
+          </div>
+          <p id="zone-error" class="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button id="pick-on-map" type="button" class="btn btn-secondary">Pick center on map</button>
+            <span class="spacer"></span>
+            <button id="zone-cancel" type="button" class="btn btn-ghost" hidden>Cancel</button>
+            <button id="zone-submit" type="submit" class="btn btn-primary">Add Safe Zone</button>
+          </div>
+        </form>
+        <p id="viewer-note" class="viewer-note" hidden>You have view-only access to this device. Ask the device owner to add or change Safe Zones.</p>
+      </section>
+    </div>
+
+    <div class="col-side">
+      <section class="card">
+        <header class="card-header">
+          <div>
+            <h2>Zone status</h2>
+            <p class="card-sub">Confirmed after consecutive usable GPS fixes.</p>
+          </div>
+        </header>
+        <ul id="zone-status-list" class="list"></ul>
+      </section>
+
+      <section class="card">
+        <header class="card-header">
+          <div>
+            <h2>Alerts</h2>
+            <p id="alerts-sub" class="card-sub"></p>
+          </div>
+          <div class="segmented" role="group" aria-label="Alert filter">
+            <button type="button" data-filter="open" class="active">Open</button>
+            <button type="button" data-filter="all">All</button>
+          </div>
+        </header>
+        <ul id="alert-list" class="list alert-list"></ul>
+      </section>
+
+      <section class="card">
+        <header class="card-header">
+          <div>
+            <h2>Device</h2>
+            <p id="device-sub" class="card-sub"></p>
+          </div>
+          <span id="device-state" class="pill pill-neutral">Unknown</span>
+        </header>
+        <dl id="device-details" class="detail-list"></dl>
+      </section>
+    </div>
   </section>
 </main>
 
-<div id="alert-popup" class="popup" hidden>
-  <div class="popup-content">
-    <h3 id="popup-title"></h3>
-    <p id="popup-message"></p>
-    <p id="popup-error" class="error" hidden></p>
-    <button id="popup-ack-button">Acknowledge</button>
+<div id="alert-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" hidden>
+  <div class="modal-card">
+    <div id="modal-icon" class="modal-icon">!</div>
+    <span id="modal-kicker" class="modal-kicker"></span>
+    <h3 id="modal-title"></h3>
+    <p id="modal-message"></p>
+    <p id="modal-meta" class="modal-meta"></p>
+    <p id="modal-error" class="form-error" hidden></p>
+    <div class="modal-actions">
+      <button id="modal-later" type="button" class="btn btn-secondary">Later</button>
+      <button id="modal-ack" type="button" class="btn btn-primary">Acknowledge</button>
+    </div>
+    <span id="modal-queue" class="modal-queue"></span>
   </div>
 </div>
 
+<div id="toasts" class="toasts" aria-live="polite"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="js/api.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/map.js"></script>
 <script src="js/dashboard.js"></script>
 </body>
 </html>

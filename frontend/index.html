@@ -3,21 +3,59 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>CLMS · Guardian Login</title>
+<title>CLMS · Guardian Sign in</title>
 <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
 <main class="login-page">
-  <form id="login-form" class="card login-card">
-    <h1>CLMS</h1>
-    <p class="subtitle">Guardian sign in</p>
-    <label for="email">Email</label>
-    <input id="email" type="email" required autocomplete="username" value="parent@demo.com" />
-    <label for="password">Password</label>
-    <input id="password" type="password" required autocomplete="current-password" value="Demo1234!" />
-    <button type="submit">Sign in</button>
-    <p id="login-error" class="error" hidden></p>
-  </form>
+  <section class="login-hero">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+      </span>
+      CLMS
+    </div>
+    <div class="hero-copy">
+      <h1>Know they are safe, at a glance.</h1>
+      <p>The Children's Location Monitoring System alerts you the moment your child's device leaves or returns to a Safe Zone.</p>
+    </div>
+    <ul class="hero-points">
+      <li>Live position and Safe Zone status on one map</li>
+      <li>Confirmed exit and entry alerts without GPS noise spam</li>
+      <li>Role-based access for every guardian in the family</li>
+    </ul>
+  </section>
+
+  <section class="login-panel">
+    <form id="login-form" class="login-card" novalidate>
+      <div>
+        <h2>Guardian sign in</h2>
+        <p class="subtitle">Use the account linked to your child's device.</p>
+      </div>
+      <p id="login-info" class="form-info" hidden></p>
+      <label class="field">
+        <span>Email</span>
+        <input id="email" type="email" required autocomplete="username" placeholder="you@example.com" />
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input id="password" type="password" required autocomplete="current-password" placeholder="Your password" />
+      </label>
+      <p id="login-error" class="form-error" role="alert" hidden></p>
+      <button id="login-button" type="submit" class="btn btn-primary btn-block">Sign in</button>
+      <div class="demo-accounts">
+        <span>Demo accounts</span>
+        <div class="demo-chips">
+          <button type="button" class="demo-chip" data-email="parent@demo.com" data-password="Demo1234!">
+            <strong>Owner</strong><small>parent@demo.com</small>
+          </button>
+          <button type="button" class="demo-chip" data-email="viewer@demo.com" data-password="Viewer1234!">
+            <strong>Viewer</strong><small>viewer@demo.com</small>
+          </button>
+        </div>
+      </div>
+    </form>
+  </section>
 </main>
 <script src="js/api.js"></script>
 <script src="js/login.js"></script>
