@@ -1,5 +1,3 @@
-"""Reusable data contract field types."""
-
 from datetime import UTC, datetime
 from typing import Annotated
 

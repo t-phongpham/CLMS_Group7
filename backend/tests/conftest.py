@@ -1,5 +1,3 @@
-"""Isolated S2 database and deterministic GPS fixtures."""
-
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta

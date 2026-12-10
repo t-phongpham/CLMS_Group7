@@ -4,6 +4,7 @@ import argparse
 import os
 import sys
 import time
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -17,12 +18,15 @@ try:
         DEFAULT_ENDPOINT_TEMPLATE,
         DEFAULT_STALE_THRESHOLD_SEC,
         build_location_fix_payload,
+        build_request_headers,
+        describe_auth,
         generate_fix_id,
         is_stale_timestamp,
         now_iso_vn,
         parse_float,
         parse_optional_bool,
         resolve_endpoint,
+        summarize_backend_response,
         validate_coordinates,
     )
 except ImportError:
@@ -31,12 +35,15 @@ except ImportError:
         DEFAULT_ENDPOINT_TEMPLATE,
         DEFAULT_STALE_THRESHOLD_SEC,
         build_location_fix_payload,
+        build_request_headers,
+        describe_auth,
         generate_fix_id,
         is_stale_timestamp,
         now_iso_vn,
         parse_float,
         parse_optional_bool,
         resolve_endpoint,
+        summarize_backend_response,
         validate_coordinates,
     )
 
@@ -130,6 +137,23 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Ghi đè device_id (mặc định D001 khớp seed_data.py của Slot 2).",
     )
+    parser.add_argument(
+        "--device-key",
+        type=str,
+        default=None,
+        help="Khóa thiết bị gửi qua header X-Device-Key. Mặc định lấy từ DEVICE_KEY trong .env.",
+    )
+    parser.add_argument(
+        "--ingest-secret",
+        type=str,
+        default=None,
+        help="Secret dùng chung gửi qua header X-Device-Secret khi không có device key.",
+    )
+    parser.add_argument(
+        "--fresh-ids",
+        action="store_true",
+        help="Gắn hậu tố ngẫu nhiên vào fix_id để phát lại cùng bộ dữ liệu mà backend không coi là DUPLICATE.",
+    )
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument(
         "--strict-filter",
@@ -164,6 +188,11 @@ def main() -> int:
         or DEFAULT_DEVICE_ID
     )
 
+    device_key = args.device_key or os.getenv("DEVICE_KEY", "").strip() or None
+    ingest_secret = args.ingest_secret or os.getenv("DEVICE_INGEST_SECRET", "").strip() or None
+    request_headers = build_request_headers(device_key, ingest_secret)
+    run_suffix = f"-{uuid.uuid4().hex[:6].upper()}" if args.fresh_ids else ""
+
     try:
         interval = (
             args.interval
@@ -194,6 +223,8 @@ def main() -> int:
     print(f"File          : {args.file} ({total_rows} dòng)")
     print(f"Target URL    : {endpoint_template}")
     print(f"Interval      : {interval}s/dòng")
+    print(f"Auth header   : {describe_auth(device_key, ingest_secret)}")
+    print(f"Fix IDs       : {'CSV + hậu tố' + run_suffix if run_suffix else 'giữ nguyên từ CSV'}")
     print(f"Mode          : {mode_name}")
     print("========================================================")
 
@@ -210,7 +241,7 @@ def main() -> int:
             if args.device_id:
                 row_device_id = args.device_id
 
-            fix_id = str(clean_cell(row.get("fix_id")) or generate_fix_id(f"SIM{idx:03d}"))
+            fix_id = str(clean_cell(row.get("fix_id")) or generate_fix_id(f"SIM{idx:03d}")) + run_suffix
             raw_lat = clean_cell(row.get("latitude") if "latitude" in row else row.get("lat"))
             raw_lon = clean_cell(row.get("longitude") if "longitude" in row else row.get("lon"))
             timestamp = resolve_timestamp(row)
@@ -273,23 +304,26 @@ def main() -> int:
                 resp = session.post(
                     endpoint,
                     json=payload,
-                    headers={"Content-Type": "application/json"},
+                    headers=request_headers,
                     timeout=DEFAULT_TIMEOUT_SEC,
                 )
+                backend_summary = summarize_backend_response(resp)
                 if 200 <= resp.status_code < 300:
                     sent_ok += 1
                     print(
                         f"[{idx:02d}/{total_rows:02d}] [OK {resp.status_code}] "
                         f"fix={payload['fix_id']} dev={payload['device_id']} "
                         f"lat={payload['latitude']} lon={payload['longitude']} "
-                        f"acc={payload['accuracy_m']} ts={payload['timestamp']}{note_suffix}"
+                        f"acc={payload['accuracy_m']} ts={payload['timestamp']}"
+                        f"{backend_summary}{note_suffix}"
                     )
                 else:
                     sent_fail += 1
                     print(
                         f"[{idx:02d}/{total_rows:02d}] [FAIL {resp.status_code}] "
                         f"fix={payload['fix_id']} lat={payload['latitude']} "
-                        f"lon={payload['longitude']} resp={resp.text[:160]!r}{note_suffix}"
+                        f"lon={payload['longitude']}"
+                        f"{backend_summary or ' resp=' + repr(resp.text[:160])}{note_suffix}"
                     )
             except requests.RequestException as exc:
                 sent_fail += 1

@@ -1,5 +1,3 @@
-"""Replay simulated CSV observations directly through the S2 location service."""
-
 from argparse import ArgumentParser
 from collections.abc import Iterator
 from csv import DictReader
@@ -24,7 +22,6 @@ _OPTIONAL_COLUMNS = ("accuracy_m", "battery", "sos")
 def replay_csv(
     path: Path, locations: LocationService, *, start_at: datetime, real_time: bool = False
 ) -> Iterator[ProcessingResult]:
-    """Translate simulated offsets into GPS timestamps with a controllable clock."""
     if start_at.utcoffset() is None:
         raise ValueError("Replay start time must have a timezone.")
     base = start_at.astimezone(UTC)

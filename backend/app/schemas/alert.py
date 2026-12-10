@@ -1,5 +1,3 @@
-"""Shared alert envelope for geofence and safety events."""
-
 from enum import StrEnum
 from uuid import uuid4
 

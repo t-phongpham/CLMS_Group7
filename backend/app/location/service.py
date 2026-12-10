@@ -1,5 +1,3 @@
-"""Process normalized fixes, update live geofence state, and publish transitions."""
-
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -50,7 +48,6 @@ class LocationService:
         self._devices: dict[str, _DeviceCursor] = {}
 
     def process_location(self, payload: LocationPayload, *, now: datetime | None = None) -> ProcessingResult:
-        """Process a fix for an active device using UTC, or an injected replay/test clock."""
         with self._states.lock, self._sessions() as session:
             clock_time = now if now is not None else datetime.now(UTC)
             validation = validate_location(
@@ -107,7 +104,6 @@ class LocationService:
             return self._result(validation, validation.status, quality, tuple(statuses), tuple(events))
 
     def get_geofence_status(self, device_id: str, zone_id: str) -> GeofenceStatus | None:
-        """Return live status for an active matching device and zone, if one exists."""
         with self._states.lock, self._sessions() as session:
             zone = repository.get_safe_zone(session, zone_id)
             if zone is None or zone.device_id != device_id or not zone.is_active:

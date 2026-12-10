@@ -1,5 +1,3 @@
-"""Shared SQLAlchemy model base."""
-
 from sqlalchemy.orm import DeclarativeBase
 
 

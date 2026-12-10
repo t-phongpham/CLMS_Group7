@@ -1,5 +1,3 @@
-"""Device records shared with future API and safety modules."""
-
 from enum import StrEnum
 from uuid import uuid4
 

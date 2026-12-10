@@ -138,7 +138,7 @@ FastAPI routers can use `Depends(get_services)` and `Depends(get_db)` from `app.
 
 `python -m app.database.init_db` creates the `devices` and `safe_zones` tables when run from `backend/`. The FastAPI lifespan calls the same initializer. `python -m scripts.seed_data` creates missing demo rows. SQLite enforces foreign keys on each connection. The shared SQLAlchemy base is `app.database.base.Base`. Table creation is additive. Future schema changes need an explicit migration.
 
-Device fields are `id`, `name`, `device_type` (`smartphone` or `wearable`), and `is_active`. New device IDs default to UUIDs. `D001` is the stable demo ID. The proposed shared S4 schema includes guardians or users, guardian–device links, permission levels, and device credentials. S4 should agree on ownership and migration details before adding those tables. Alert acknowledgment storage is also a proposal.
+Device fields are `id`, `name`, `device_type` (`smartphone` or `wearable`), and `is_active`. New device IDs default to UUIDs. `D001` is the stable demo ID. S4 adds the `guardians`, `guardian_devices` (with an `owner` or `viewer` role), and `device_credentials` tables. `initialize_database` adds the `role` column to databases created before roles existed. Alert acknowledgments are kept in process memory, like alerts.
 
 `SafeZoneCreate` and `SafeZoneUpdate` raise Pydantic `ValidationError` for invalid input. Creating a zone for an absent device raises `DeviceNotFoundError`. Get, update, and delete raise `SafeZoneNotFoundError` for absent zones. The zone list returns an empty sequence when no rows match. Service writes commit on success and roll back on error. Callers own transaction boundaries for writes made through the request session. Query or database failures propagate to the caller.
 
@@ -167,17 +167,18 @@ Provide a sample Arduino record and agree on the source of each normalized field
 
 Authenticate the device or producer before passing a fix to S2 and bind the submitted device ID to the authenticated principal. Verify guardian–device access before reading status, retrieving alerts, or invoking Safe Zone services. An authenticated, attributable normalized mapping can be passed into `process_location` even when a measurement field is malformed, so S2 can clear an affected confirmation sequence. A device lookup in S2 is a business check.
 
-| Proposed route | Mapping and authorization |
+| Implemented route | Authorization and result |
 | --- | --- |
-| `POST /api/v1/devices/{device_id}/locations` | Authenticate device ingestion, match its registered device ID, call `process_location`. |
-| `GET /api/v1/devices/{device_id}/safe-zones` and `POST /api/v1/devices/{device_id}/safe-zones` | Check guardian permissions, then list or create zones. |
-| `GET /api/v1/devices/{device_id}/safe-zones/{zone_id}` | Verify guardian scope and zone ownership, then read the zone. |
-| `PATCH /api/v1/devices/{device_id}/safe-zones/{zone_id}` and `DELETE /api/v1/devices/{device_id}/safe-zones/{zone_id}` | Verify guardian write scope and zone ownership, then patch or delete. |
-| `GET /api/v1/devices/{device_id}/status` | Authorize the guardian, then assemble device, geofence, and S5 status. |
-| `GET /api/v1/devices/{device_id}/alerts` | Authorize the guardian, then retrieve alerts scoped to the device. |
-| `POST /api/v1/devices/{device_id}/alerts/{event_id}/acknowledgment` | Authorize the guardian and event scope, then record acknowledgment using future S4 storage. |
+| `POST /api/v1/devices/{device_id}/locations` | `X-Device-Key` bound to the path device, or the shared `X-Device-Secret` fallback. The body `device_id` must match the path. Returns `ProcessingResult`: 200 for `ACCEPTED` or `DUPLICATE`, 422 for `INVALID`, `OUT_OF_ORDER`, `STALE`, or `FUTURE`, 404 for `UNKNOWN_DEVICE`, 403 for `INACTIVE_DEVICE`. |
+| `GET` and `POST /api/v1/devices/{device_id}/safe-zones` | Any linked guardian can list. Only an `owner` can create. |
+| `GET /api/v1/devices/{device_id}/safe-zones/{zone_id}` | Any linked guardian. A zone of another device returns 404. |
+| `PATCH` and `DELETE /api/v1/devices/{device_id}/safe-zones/{zone_id}` | `owner` only. Zone ownership is checked first. |
+| `GET /api/v1/devices/{device_id}/status` | Any linked guardian. Returns the device, the caller's role, each active zone's `GeofenceStatus` with name and geometry, the latest accepted fix, and server time. |
+| `GET /api/v1/devices/{device_id}/alerts` | Any linked guardian. Each alert carries `acknowledged`, `acknowledged_at`, and `acknowledged_by`. |
+| `POST /api/v1/devices/{device_id}/alerts/{event_id}/acknowledgment` | Any linked guardian. Idempotent. Returns 404 for an event of another device. |
+| `POST /api/v1/auth/login`, `GET /api/v1/me`, `GET /api/v1/me/devices` | Login issues a Bearer JWT and locks an email after repeated failures (429). The others return the profile and the linked devices with roles. |
 
-S4 should confirm route names, the JSON error envelope, idempotent duplicate responses, and status codes. Suggested mappings are `422` for malformed or ineligible measurements and `404` for missing zone resources after authorization.
+Errors use FastAPI's `{"detail": ...}` envelope. A missing or invalid Bearer token returns 401, an unlinked device or a viewer write returns 403, and request validation failures return 422. The [S4 report](module-reports/S4-report.md) documents the full design.
 
 ### S5
 

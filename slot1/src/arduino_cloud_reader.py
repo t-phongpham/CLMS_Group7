@@ -15,9 +15,12 @@ try:
         DEFAULT_DEVICE_ID,
         DEFAULT_ENDPOINT_TEMPLATE,
         build_location_fix_payload,
+        build_request_headers,
+        describe_auth,
         generate_fix_id,
         now_iso_vn,
         resolve_endpoint,
+        summarize_backend_response,
         validate_coordinates,
     )
 except ImportError:
@@ -25,9 +28,12 @@ except ImportError:
         DEFAULT_DEVICE_ID,
         DEFAULT_ENDPOINT_TEMPLATE,
         build_location_fix_payload,
+        build_request_headers,
+        describe_auth,
         generate_fix_id,
         now_iso_vn,
         resolve_endpoint,
+        summarize_backend_response,
         validate_coordinates,
     )
 
@@ -156,12 +162,13 @@ def parse_arduino_gps_value(raw_value: Any) -> Tuple[Any, Any]:
 def send_payload(
     endpoint: str,
     payload: dict[str, Any],
+    headers: Optional[dict[str, str]] = None,
     timeout: float = DEFAULT_TIMEOUT_SEC,
 ) -> requests.Response:
     return requests.post(
         endpoint,
         json=payload,
-        headers={"Content-Type": "application/json"},
+        headers=headers or build_request_headers(),
         timeout=timeout,
     )
 
@@ -170,6 +177,7 @@ def run_once(
     client: ArduinoCloudClient,
     endpoint_template: str,
     device_id: str,
+    headers: Optional[dict[str, str]] = None,
 ) -> bool:
     try:
         raw_value = client.fetch_gps_raw_value()
@@ -204,15 +212,17 @@ def run_once(
     endpoint = resolve_endpoint(endpoint_template, device_id)
 
     try:
-        resp = send_payload(endpoint, payload)
+        resp = send_payload(endpoint, payload, headers)
+        backend_summary = summarize_backend_response(resp)
         if 200 <= resp.status_code < 300:
             print(
                 f"[OK {resp.status_code}] POST {endpoint} | fix_id={payload['fix_id']} "
-                f"lat={lat_f:.6f}, lon={lon_f:.6f}, ts={payload['timestamp']}"
+                f"lat={lat_f:.6f}, lon={lon_f:.6f}, ts={payload['timestamp']}{backend_summary}"
             )
             return True
         print(
-            f"[FAIL {resp.status_code}] POST {endpoint} | body={resp.text[:200]!r}"
+            f"[FAIL {resp.status_code}] POST {endpoint} |"
+            f"{backend_summary or ' body=' + repr(resp.text[:200])}"
         )
         return False
     except requests.RequestException as exc:
@@ -247,6 +257,18 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Mã thiết bị đã đăng ký trong Slot 2 (mặc định D001 hoặc DEVICE_ID trong .env).",
     )
+    parser.add_argument(
+        "--device-key",
+        type=str,
+        default=None,
+        help="Khóa thiết bị gửi qua header X-Device-Key. Mặc định lấy từ DEVICE_KEY trong .env.",
+    )
+    parser.add_argument(
+        "--ingest-secret",
+        type=str,
+        default=None,
+        help="Secret dùng chung gửi qua header X-Device-Secret khi không có device key.",
+    )
     return parser.parse_args()
 
 
@@ -267,6 +289,10 @@ def main() -> int:
         or os.getenv("DEVICE_ID", DEFAULT_DEVICE_ID).strip()
         or DEFAULT_DEVICE_ID
     )
+
+    device_key = args.device_key or os.getenv("DEVICE_KEY", "").strip() or None
+    ingest_secret = args.ingest_secret or os.getenv("DEVICE_INGEST_SECRET", "").strip() or None
+    headers = build_request_headers(device_key, ingest_secret)
 
     try:
         interval = (
@@ -310,17 +336,18 @@ def main() -> int:
     print(f"Variable      : {variable_name}")
     print(f"Device ID     : {device_id}")
     print(f"Target URL    : {resolved_url}")
+    print(f"Auth header   : {describe_auth(device_key, ingest_secret)}")
     print(f"Mode          : {'--once (1 lần)' if args.once else f'Polling mỗi {interval}s'}")
     print("=========================================================")
 
     if args.once:
-        ok = run_once(client, endpoint_template, device_id)
+        ok = run_once(client, endpoint_template, device_id, headers)
         return 0 if ok else 1
 
     try:
         while True:
             cycle_start = time.monotonic()
-            run_once(client, endpoint_template, device_id)
+            run_once(client, endpoint_template, device_id, headers)
             elapsed = time.monotonic() - cycle_start
             sleep_time = max(0.0, interval - elapsed)
             if sleep_time > 0:

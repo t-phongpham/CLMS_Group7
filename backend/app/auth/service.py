@@ -1,19 +1,17 @@
-"""Guardian authentication and device-access authorization."""
-
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.auth.security import verify_password
 from app.models.device import Device
-from app.models.guardian import Guardian, GuardianDevice
+from app.models.guardian import Guardian, GuardianDevice, GuardianRole
 
 
 class InvalidCredentialsError(ValueError):
-    """The supplied email or password did not match a guardian account."""
+    pass
 
 
 class DeviceAccessDeniedError(PermissionError):
-    """The guardian has no access link to the requested device."""
+    pass
 
 
 class GuardianService:
@@ -21,29 +19,40 @@ class GuardianService:
         self._sessions = sessions
 
     def authenticate(self, email: str, password: str) -> Guardian:
-        """Return the matching guardian, or raise InvalidCredentialsError."""
         with self._sessions() as session:
-            guardian = session.scalar(select(Guardian).where(Guardian.email == email))
+            query = select(Guardian).where(func.lower(Guardian.email) == email.strip().lower())
+            guardian = session.scalar(query)
             if guardian is None or not verify_password(password, guardian.password_hash):
                 raise InvalidCredentialsError("Invalid email or password.")
             session.expunge(guardian)
             return guardian
 
-    def authorize_device(self, guardian_id: str, device_id: str) -> None:
-        """Raise DeviceAccessDeniedError unless a GuardianDevice link exists."""
+    def get_guardian(self, guardian_id: str) -> Guardian | None:
+        with self._sessions() as session:
+            guardian = session.get(Guardian, guardian_id)
+            if guardian is not None:
+                session.expunge(guardian)
+            return guardian
+
+    def authorize_device(self, guardian_id: str, device_id: str) -> GuardianRole:
         with self._sessions() as session:
             link = session.get(GuardianDevice, (guardian_id, device_id))
             if link is None:
                 raise DeviceAccessDeniedError("This guardian has no access to that device.")
+            return GuardianRole(link.role)
 
     def list_devices(self, guardian_id: str) -> tuple[Device, ...]:
-        """List the devices linked to a guardian, ordered by device ID."""
+        return tuple(device for device, _ in self.list_device_access(guardian_id))
+
+    def list_device_access(self, guardian_id: str) -> tuple[tuple[Device, GuardianRole], ...]:
         with self._sessions() as session:
             query = (
-                select(Device).join(GuardianDevice, GuardianDevice.device_id == Device.id)
-                .where(GuardianDevice.guardian_id == guardian_id).order_by(Device.id)
+                select(Device, GuardianDevice.role)
+                .join(GuardianDevice, GuardianDevice.device_id == Device.id)
+                .where(GuardianDevice.guardian_id == guardian_id)
+                .order_by(Device.id)
             )
-            devices = session.scalars(query).all()
-            for device in devices:
+            rows = session.execute(query).all()
+            for device, _ in rows:
                 session.expunge(device)
-            return tuple(devices)
+            return tuple((device, GuardianRole(role)) for device, role in rows)

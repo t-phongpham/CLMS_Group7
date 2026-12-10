@@ -1,5 +1,3 @@
-"""FastAPI boot, shared alert service, and complete CSV replay."""
-
 import asyncio
 from datetime import timedelta
 

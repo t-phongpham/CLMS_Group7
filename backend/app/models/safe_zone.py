@@ -1,5 +1,3 @@
-"""Persistent circular Safe Zones."""
-
 from datetime import UTC, datetime
 from uuid import uuid4
 
@@ -12,7 +10,6 @@ from app.database.base import Base
 
 
 class UTCDateTime(TypeDecorator[datetime]):
-    """Store UTC wall time in SQLite and restore its timezone when reading."""
 
     impl = DateTime
     cache_ok = True

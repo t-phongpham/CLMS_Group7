@@ -1,5 +1,3 @@
-"""Guardian login request and token response contracts."""
-
 from pydantic import BaseModel, ConfigDict
 
 from app.schemas.common import NonEmptyString
@@ -17,3 +15,12 @@ class TokenResponse(BaseModel):
 
     access_token: str
     token_type: str = "bearer"
+    expires_in: int | None = None
+
+
+class GuardianRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True, frozen=True)
+
+    id: str
+    email: str
+    name: str

@@ -1,5 +1,3 @@
-"""Geofence classification and ordered confirmation behavior."""
-
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 
