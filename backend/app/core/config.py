@@ -25,3 +25,6 @@ class Settings(BaseSettings):
     safety_monitor_interval_seconds: float = Field(default=2.0, gt=0, allow_inf_nan=False)
     low_battery_threshold: float = Field(default=20.0, ge=0, le=100, allow_inf_nan=False)
     low_battery_recovery_threshold: float = Field(default=25.0, ge=0, le=100, allow_inf_nan=False)
+    # SOS Watchdog & Mock SMS Fallback (demo default 15s; CLMS production timeout is 60s)
+    sos_watchdog_timeout_seconds: float = Field(default=15.0, gt=0, allow_inf_nan=False)
+    sos_fallback_phone: str = "+84901234567"

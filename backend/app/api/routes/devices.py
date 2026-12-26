@@ -13,7 +13,15 @@ from app.api.dependencies import (
 )
 from app.models.device import Device
 from app.models.guardian import GuardianRole
-from app.schemas.device import DeviceRead, DeviceStatusRead, GuardianDeviceRead, LastFixRead, ZoneStatusRead
+from app.schemas.alert import AlertEvent
+from app.schemas.device import (
+    DeviceRead,
+    DeviceStatusRead,
+    GuardianDeviceRead,
+    LastFixRead,
+    SOSRequest,
+    ZoneStatusRead,
+)
 from app.schemas.guardian import GuardianRead
 from app.schemas.location import LocationFix
 from app.schemas.processing import FixStatus, ProcessingResult
@@ -113,3 +121,22 @@ def ingest_location(
         services.safety.on_location_ingested(fix)
     response.status_code = _INGESTION_STATUS_CODES[result.status]
     return result
+
+
+@router.post("/devices/{device_id}/sos", status_code=status.HTTP_201_CREATED)
+def trigger_device_sos(
+    payload: SOSRequest | None = Body(default=None),
+    device_id: str = Depends(require_device_source),
+    services: BackendServices = Depends(get_services),
+    session: Session = Depends(get_db),
+) -> AlertEvent:
+    device = session.get(Device, device_id)
+    if device is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Device not found.")
+    if not device.is_active:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "The device is inactive.")
+    return services.safety.trigger_sos(
+        device_id,
+        note=payload.note if payload is not None else None,
+        fix_id=payload.fix_id if payload is not None else None,
+    )

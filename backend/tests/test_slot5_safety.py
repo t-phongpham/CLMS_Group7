@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+import logging
 from pathlib import Path
 
 import pytest
@@ -232,3 +233,186 @@ def test_safety_alerts_http_integration_and_acknowledgment(client: TestClient):
     )
     assert ack_resp.status_code == 200
     assert ack_resp.json()["event_id"] == offline_event_id
+
+
+def test_sos_flag_in_location_triggers_immediate_critical_alert(client: TestClient):
+    owner = _owner_headers(client)
+    now = datetime.now(UTC)
+
+    resp = client.post(
+        f"/api/v1/devices/{DEMO_DEVICE_ID}/locations",
+        headers={"X-Device-Key": DEMO_DEVICE_KEY},
+        json={
+            "fix_id": "SOS-FIX-1",
+            "device_id": DEMO_DEVICE_ID,
+            "latitude": 10.773456,
+            "longitude": 106.659123,
+            "timestamp": now.isoformat(),
+            "accuracy_m": 5.0,
+            "battery": None,
+            "sos": True,
+        },
+    )
+    assert resp.status_code == 200
+
+    alerts_data = client.get(f"/api/v1/devices/{DEMO_DEVICE_ID}/alerts", headers=owner).json()
+    assert len(alerts_data) == 1
+    sos_alert = alerts_data[0]
+    assert sos_alert["event_id"] == f"sos-{DEMO_DEVICE_ID}-SOS-FIX-1"
+    assert sos_alert["event_type"] == "SOS"
+    assert sos_alert["severity"] == "CRITICAL"
+    assert "(10.773456, 106.659123)" in sos_alert["message"]
+
+
+def test_sos_endpoint_requires_device_key_and_returns_201(client: TestClient):
+    owner = _owner_headers(client)
+
+    # Wrong device key -> 401
+    unauthorized = client.post(
+        f"/api/v1/devices/{DEMO_DEVICE_ID}/sos",
+        headers={"X-Device-Key": "wrong-key"},
+    )
+    assert unauthorized.status_code == 401
+
+    # Valid device key with NO body -> 201 and creates SOS CRITICAL alert
+    no_body = client.post(
+        f"/api/v1/devices/{DEMO_DEVICE_ID}/sos",
+        headers={"X-Device-Key": DEMO_DEVICE_KEY},
+    )
+    assert no_body.status_code == 201
+    first = no_body.json()
+    assert first["event_type"] == "SOS"
+    assert first["severity"] == "CRITICAL"
+    assert "unknown coordinates" in first["message"]
+
+    # Record a valid GPS fix, then trigger SOS with optional note & fix_id
+    now = datetime.now(UTC)
+    assert (
+        client.post(
+            f"/api/v1/devices/{DEMO_DEVICE_ID}/locations",
+            headers={"X-Device-Key": DEMO_DEVICE_KEY},
+            json={
+                "fix_id": "LOC-BEFORE-SOS",
+                "device_id": DEMO_DEVICE_ID,
+                "latitude": 10.771234,
+                "longitude": 106.660567,
+                "timestamp": now.isoformat(),
+                "accuracy_m": 5.0,
+                "battery": 90.0,
+                "sos": False,
+            },
+        ).status_code
+        == 200
+    )
+
+    with_body = client.post(
+        f"/api/v1/devices/{DEMO_DEVICE_ID}/sos",
+        headers={"X-Device-Key": DEMO_DEVICE_KEY},
+        json={"note": "Child pressed emergency button", "fix_id": "BTN-01"},
+    )
+    assert with_body.status_code == 201
+    second = with_body.json()
+    assert second["event_id"] == f"sos-{DEMO_DEVICE_ID}-BTN-01"
+    assert "(10.771234, 106.660567)" in second["message"]
+    assert "Child pressed emergency button" in second["message"]
+
+    all_alerts = client.get(f"/api/v1/devices/{DEMO_DEVICE_ID}/alerts", headers=owner).json()
+    assert [a["event_id"] for a in all_alerts] == [first["event_id"], second["event_id"]]
+
+
+def test_sos_watchdog_cancels_escalation_when_acknowledged_in_time(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+):
+    owner = _owner_headers(client)
+    now = datetime.now(UTC)
+
+    resp = client.post(
+        f"/api/v1/devices/{DEMO_DEVICE_ID}/locations",
+        headers={"X-Device-Key": DEMO_DEVICE_KEY},
+        json={
+            "fix_id": "SOS-ACK-1",
+            "device_id": DEMO_DEVICE_ID,
+            "latitude": 10.7730,
+            "longitude": 106.6590,
+            "timestamp": now.isoformat(),
+            "accuracy_m": 5.0,
+            "battery": 90.0,
+            "sos": True,
+        },
+    )
+    assert resp.status_code == 200
+    event_id = f"sos-{DEMO_DEVICE_ID}-SOS-ACK-1"
+
+    # Guardian acknowledges SOS before timeout
+    ack = client.post(
+        f"/api/v1/devices/{DEMO_DEVICE_ID}/alerts/{event_id}/acknowledgment",
+        headers=owner,
+    )
+    assert ack.status_code == 200
+
+    with caplog.at_level(logging.INFO, logger="app.safety.monitor"):
+        client.app.state.services.safety.check_once(now=now + timedelta(seconds=5))
+        client.app.state.services.safety.check_once(now=now + timedelta(seconds=30))
+
+    assert f"[SOS_WATCHDOG] SOS event {event_id} acknowledged by guardian. Escalation cancelled." in caplog.text
+    alerts_data = client.get(f"/api/v1/devices/{DEMO_DEVICE_ID}/alerts", headers=owner).json()
+    assert not any(a["event_id"].startswith("sos-escalated-") for a in alerts_data)
+
+
+def test_sos_watchdog_escalates_with_mock_sms_fallback_when_unacknowledged(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+):
+    owner = _owner_headers(client)
+    now = datetime.now(UTC)
+
+    # Seed latest known location first
+    assert (
+        client.post(
+            f"/api/v1/devices/{DEMO_DEVICE_ID}/locations",
+            headers={"X-Device-Key": DEMO_DEVICE_KEY},
+            json={
+                "fix_id": "LOC-SOS-ESC",
+                "device_id": DEMO_DEVICE_ID,
+                "latitude": 10.774500,
+                "longitude": 106.661500,
+                "timestamp": now.isoformat(),
+                "accuracy_m": 5.0,
+                "battery": 85.0,
+                "sos": False,
+            },
+        ).status_code
+        == 200
+    )
+
+    sos_resp = client.post(
+        f"/api/v1/devices/{DEMO_DEVICE_ID}/sos",
+        headers={"X-Device-Key": DEMO_DEVICE_KEY},
+        json={"fix_id": "NOACK-1"},
+    )
+    assert sos_resp.status_code == 201
+    original_id = sos_resp.json()["event_id"]
+    assert original_id == f"sos-{DEMO_DEVICE_ID}-NOACK-1"
+
+    # Before timeout (10s < 15s): no escalation yet
+    client.app.state.services.safety.check_once(now=now + timedelta(seconds=10))
+    alerts_before = client.get(f"/api/v1/devices/{DEMO_DEVICE_ID}/alerts", headers=owner).json()
+    assert not any(a["event_id"].startswith("sos-escalated-") for a in alerts_before)
+
+    # After timeout (>= 15s) without ACK: triggers Mock SMS Fallback & exactly 1 escalated SOS alert
+    with caplog.at_level(logging.WARNING, logger="app.safety.monitor"):
+        client.app.state.services.safety.check_once(now=now + timedelta(seconds=16))
+        # Repeat tick must not duplicate or raise ValueError
+        client.app.state.services.safety.check_once(now=now + timedelta(seconds=25))
+
+    assert "[SOS_WATCHDOG][MOCK_SMS_FALLBACK]" in caplog.text
+    assert "+84901234567" in caplog.text
+    assert "(10.774500, 106.661500)" in caplog.text
+
+    alerts_after = client.get(f"/api/v1/devices/{DEMO_DEVICE_ID}/alerts", headers=owner).json()
+    escalated = [a for a in alerts_after if a["event_id"] == f"sos-escalated-{original_id}"]
+    assert len(escalated) == 1
+    assert escalated[0]["event_type"] == "SOS"
+    assert escalated[0]["severity"] == "CRITICAL"
+    assert "SOS ESCALATED" in escalated[0]["message"]
+    assert "+84901234567" in escalated[0]["message"]
+    assert "(10.774500, 106.661500)" in escalated[0]["message"]

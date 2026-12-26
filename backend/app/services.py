@@ -31,15 +31,16 @@ class BackendServices:
 def create_services(sessions: sessionmaker[Session], settings: Settings) -> BackendServices:
     states = GeofenceStates()
     alerts = AlertService()
+    acknowledgments = AcknowledgmentService()
     telemetry = TelemetryService()
     return BackendServices(
         locations=LocationService(sessions, settings, states, alerts),
         safe_zones=SafeZoneService(sessions, states),
         alerts=alerts,
         guardians=GuardianService(sessions),
-        acknowledgments=AcknowledgmentService(),
+        acknowledgments=acknowledgments,
         device_keys=DeviceKeyService(sessions),
         telemetry=telemetry,
         login_throttle=LoginThrottle(settings.login_max_attempts, settings.login_lockout_seconds),
-        safety=SafetyMonitor(telemetry, alerts, settings),
+        safety=SafetyMonitor(telemetry, alerts, settings, acknowledgments),
     )
