@@ -1,0 +1,4 @@
+fix_id,device_id,latitude,longitude,timestamp,keep_timestamp,accuracy_m,battery,sos,note
+S5L-001,D001,10.773000,106.659000,,false,5.0,82,false,Diem 1 trong HCMUT Campus - tin hieu on dinh (IN)
+S5L-002,D001,10.773080,106.659150,,false,5.0,82,false,Diem 2 trong HCMUT Campus - confirm INSIDE (IN)
+S5L-003,D001,10.773140,106.659280,,false,5.0,81,false,Diem cuoi truoc khi mat tin hieu - doi 20s STALE va 45s OFFLINE
