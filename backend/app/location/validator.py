@@ -55,6 +55,20 @@ def validate_location(
             ),
         )
 
+    if fix.latitude == 0.0 and fix.longitude == 0.0:
+        return LocationValidation(
+            status=FixStatus.INVALID,
+            device_id=fix.device_id,
+            fix_id=fix.fix_id,
+            timestamp=fix.timestamp,
+            errors=(
+                ValidationIssue(
+                    field="latitude,longitude",
+                    message="Null Island (0, 0) indicates GPS no-fix and is rejected.",
+                ),
+            ),
+        )
+
     age = (clock_time - fix.timestamp).total_seconds()
     if age < 0:
         status = FixStatus.FUTURE

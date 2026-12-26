@@ -19,6 +19,7 @@ try:
         describe_auth,
         generate_fix_id,
         now_iso_vn,
+        parse_float,
         resolve_endpoint,
         summarize_backend_response,
         validate_coordinates,
@@ -32,6 +33,7 @@ except ImportError:
         describe_auth,
         generate_fix_id,
         now_iso_vn,
+        parse_float,
         resolve_endpoint,
         summarize_backend_response,
         validate_coordinates,
@@ -173,11 +175,24 @@ def send_payload(
     )
 
 
+def parse_default_accuracy(raw_value: Optional[str]) -> Optional[float]:
+    if raw_value is None:
+        return None
+    text = raw_value.strip()
+    if not text:
+        return None
+    parsed = parse_float(text)
+    if parsed is None or parsed < 0:
+        raise ValueError(f"accuracy phải là số không âm (nhận {raw_value!r})")
+    return parsed
+
+
 def run_once(
     client: ArduinoCloudClient,
     endpoint_template: str,
     device_id: str,
     headers: Optional[dict[str, str]] = None,
+    default_accuracy_m: Optional[float] = None,
 ) -> bool:
     try:
         raw_value = client.fetch_gps_raw_value()
@@ -205,7 +220,7 @@ def run_once(
         latitude=lat_f,
         longitude=lon_f,
         timestamp=now_iso_vn(),
-        accuracy_m=None,
+        accuracy_m=default_accuracy_m,
         battery=None,
         sos=None,
     )
@@ -217,7 +232,8 @@ def run_once(
         if 200 <= resp.status_code < 300:
             print(
                 f"[OK {resp.status_code}] POST {endpoint} | fix_id={payload['fix_id']} "
-                f"lat={lat_f:.6f}, lon={lon_f:.6f}, ts={payload['timestamp']}{backend_summary}"
+                f"lat={lat_f:.6f}, lon={lon_f:.6f}, acc={payload['accuracy_m']}, "
+                f"ts={payload['timestamp']}{backend_summary}"
             )
             return True
         print(
@@ -269,6 +285,12 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help="Secret dùng chung gửi qua header X-Device-Secret khi không có device key.",
     )
+    parser.add_argument(
+        "--default-accuracy",
+        type=str,
+        default=None,
+        help="Độ chính xác GPS mặc định (mét) khi Arduino không báo accuracy_m. Mặc định lấy từ ARDUINO_DEFAULT_ACCURACY_M trong .env (rỗng = None).",
+    )
     return parser.parse_args()
 
 
@@ -306,6 +328,17 @@ def main() -> int:
         print(f"[ERROR] Giá trị SEND_INTERVAL_SEC/--interval không hợp lệ: {exc}")
         return 1
 
+    raw_default_accuracy = (
+        args.default_accuracy
+        if args.default_accuracy is not None
+        else os.getenv("ARDUINO_DEFAULT_ACCURACY_M", "")
+    )
+    try:
+        default_accuracy_m = parse_default_accuracy(raw_default_accuracy)
+    except ValueError as exc:
+        print(f"[ERROR] Giá trị ARDUINO_DEFAULT_ACCURACY_M/--default-accuracy không hợp lệ: {exc}")
+        return 1
+
     missing = [
         name
         for name, val in [
@@ -337,17 +370,18 @@ def main() -> int:
     print(f"Device ID     : {device_id}")
     print(f"Target URL    : {resolved_url}")
     print(f"Auth header   : {describe_auth(device_key, ingest_secret)}")
+    print(f"Default acc   : {f'{default_accuracy_m}m' if default_accuracy_m is not None else 'None'}")
     print(f"Mode          : {'--once (1 lần)' if args.once else f'Polling mỗi {interval}s'}")
     print("=========================================================")
 
     if args.once:
-        ok = run_once(client, endpoint_template, device_id, headers)
+        ok = run_once(client, endpoint_template, device_id, headers, default_accuracy_m)
         return 0 if ok else 1
 
     try:
         while True:
             cycle_start = time.monotonic()
-            run_once(client, endpoint_template, device_id, headers)
+            run_once(client, endpoint_template, device_id, headers, default_accuracy_m)
             elapsed = time.monotonic() - cycle_start
             sleep_time = max(0.0, interval - elapsed)
             if sleep_time > 0:
