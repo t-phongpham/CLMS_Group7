@@ -28,3 +28,7 @@ class TelemetryService:
     def get(self, device_id: str) -> LatestFix | None:
         with self._lock:
             return self._latest.get(device_id)
+
+    def all_latest(self) -> dict[str, LatestFix]:
+        with self._lock:
+            return dict(self._latest)

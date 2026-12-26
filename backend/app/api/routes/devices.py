@@ -108,6 +108,8 @@ def ingest_location(
         raise HTTPException(UNPROCESSABLE, "The path and body device_id must match.")
     result = services.locations.process_location(payload)
     if result.refreshes_location:
-        services.telemetry.record(LocationFix.model_validate(payload))
+        fix = LocationFix.model_validate(payload)
+        services.telemetry.record(fix)
+        services.safety.on_location_ingested(fix)
     response.status_code = _INGESTION_STATUS_CODES[result.status]
     return result
