@@ -1,0 +1,9 @@
+fix_id,device_id,latitude,longitude,timestamp,keep_timestamp,accuracy_m,battery,sos,note
+S5B-001,D001,10.773000,106.659000,,false,5.0,35,false,Trong HCMUT Campus - pin binh thuong 35% (IN)
+S5B-002,D001,10.773050,106.659120,,false,5.0,35,false,Confirm INSIDE HCMUT Campus - pin binh thuong 35% (IN)
+S5B-003,D001,10.773100,106.659220,,false,5.0,19,false,Pin tut <= 20% (19%) - kich hoat LOW_BATTERY lan 1
+S5B-004,D001,10.773150,106.659320,,false,5.0,16,false,Pin tiep tuc giam 16% - KHONG spam LOW_BATTERY
+S5B-005,D001,10.773200,106.659420,,false,5.0,14,false,Pin giam 14% - KHONG spam LOW_BATTERY
+S5B-006,D001,10.773160,106.659350,,false,5.0,28,false,Pin sac lai >= 25% (28%) - reset hysteresis
+S5B-007,D001,10.773120,106.659260,,false,5.0,18,false,Pin tut lai <= 20% (18%) - kich hoat LOW_BATTERY lan 2
+S5B-008,D001,10.773080,106.659180,,false,5.0,18,true,Nut khan cap SOS=true - kich hoat SOS CRITICAL ngay lap tuc

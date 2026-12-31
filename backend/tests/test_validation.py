@@ -55,3 +55,27 @@ def test_checks_age_bounds(age, status):
         location_payload(), now=START + timedelta(seconds=age), max_fix_age_seconds=60
     )
     assert result.status == status
+
+
+@pytest.mark.parametrize(("lat", "lon"), [(0, 0), (0.0, 0.0)])
+def test_rejects_null_island_no_fix_coordinate(lat, lon):
+    result = validate_location(
+        location_payload(latitude=lat, longitude=lon), now=START, max_fix_age_seconds=60
+    )
+    assert result.status == FixStatus.INVALID
+    assert result.fix is None
+    assert result.device_id is not None
+    assert result.fix_id is not None
+    assert result.timestamp == START
+    assert len(result.errors) == 1
+    assert result.errors[0].field == "latitude,longitude"
+    assert result.errors[0].message == "Null Island (0, 0) indicates GPS no-fix and is rejected."
+
+
+@pytest.mark.parametrize(("lat", "lon"), [(0.0, 106.66), (10.77, 0.0)])
+def test_accepts_single_zero_coordinate_outside_null_island(lat, lon):
+    result = validate_location(
+        location_payload(latitude=lat, longitude=lon), now=START, max_fix_age_seconds=60
+    )
+    assert result.status == FixStatus.ACCEPTED
+    assert result.fix is not None

@@ -19,3 +19,12 @@ class Settings(BaseSettings):
     device_ingest_secret: str = "dev-ingest-secret"
     login_max_attempts: int = Field(default=5, ge=1)
     login_lockout_seconds: float = Field(default=300, gt=0, allow_inf_nan=False)
+    # Safety Monitor thresholds (demo defaults; CLMS production stale threshold is 900s = 15 min)
+    stale_location_seconds: float = Field(default=20.0, gt=0, allow_inf_nan=False)
+    device_offline_seconds: float = Field(default=45.0, gt=0, allow_inf_nan=False)
+    safety_monitor_interval_seconds: float = Field(default=2.0, gt=0, allow_inf_nan=False)
+    low_battery_threshold: float = Field(default=20.0, ge=0, le=100, allow_inf_nan=False)
+    low_battery_recovery_threshold: float = Field(default=25.0, ge=0, le=100, allow_inf_nan=False)
+    # SOS Watchdog & Mock SMS Fallback (demo default 15s; CLMS production timeout is 60s)
+    sos_watchdog_timeout_seconds: float = Field(default=15.0, gt=0, allow_inf_nan=False)
+    sos_fallback_phone: str = "+84901234567"

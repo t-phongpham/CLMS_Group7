@@ -49,3 +49,10 @@ class DeviceStatusRead(BaseModel):
     zones: tuple[ZoneStatusRead, ...]
     last_fix: LastFixRead | None = None
     server_time: datetime | None = None
+
+
+class SOSRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    note: str | None = None
+    fix_id: str | None = None

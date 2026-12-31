@@ -1,5 +1,6 @@
+import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
@@ -44,13 +45,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         engine, sessions = create_database(config.database_url)
+        monitor_task: asyncio.Task[None] | None = None
         try:
             initialize_database(engine)
             application.state.sessions = sessions
             application.state.settings = config
-            application.state.services = create_services(sessions, config)
+            services = create_services(sessions, config)
+            application.state.services = services
+            monitor_task = asyncio.create_task(services.safety.run_forever())
             yield
         finally:
+            if monitor_task is not None:
+                monitor_task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await monitor_task
             engine.dispose()
 
     application = FastAPI(title=config.app_name, lifespan=lifespan)
